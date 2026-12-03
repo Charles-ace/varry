@@ -23,5 +23,11 @@ A bet on how wild the price gets, not which way it goes. Long Wild wins if reali
     - **REAL mode:** Pyth sponsored SOL/USD `PriceUpdateV2` account on devnet (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`), owned by `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, 10 minute epochs, ~30s sampling, `N_min = 12`.
     - **FAST DEMO mode:** A labeled demo feed account owned by our own program (`write_demo_feed` writes a 134-byte `PriceUpdateV2`-style layout), 90 second epoch, 5s sampling, `N_min = 12`. Math and rules are real; only the price source is MOCKED.
 
+## SPEC v1.2 Amendments
+15. Per-market params `max_age_sec` and `max_gap_sec` replace the global 45s constants. REAL markets: `45` and `45`. FAST DEMO markets: `12` and `12`. MIN age stays `-10`.
+16. `settle` only allowed when `now >= epoch_end + max_age_sec` (grace so every in-window sample can still be posted).
+17. Coverage rule, checked in `settle`: store `first_publish_time` on the first accepted sample. The market is `VOID` (full refund) if `sample_count == 0`, or `first_publish_time > epoch_start + max_gap_sec`, or `last_publish_time < epoch_end - max_gap_sec`.
+18. Rounding dust: track `position_count` on the market. In `settle`, when the market is not void, the vault transfers an extra `position_count` lamports into the market account, in addition to any shortfall. Vault solvency math must include that extra amount (add `position_count` lamports to the vault reserve calculation per position).
+
 ## Out of Scope (Phase 1)
 The web app, the drip service, any UI, other assets, mainnet.

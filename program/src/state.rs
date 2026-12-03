@@ -40,6 +40,10 @@ pub struct Market {
     pub total_long_size: u64,
     pub total_short_size: u64,
     pub vault_reserved: u64,
+    pub max_age_sec: i64,
+    pub max_gap_sec: i64,
+    pub first_publish_time: i64,
+    pub position_count: u32,
     pub bump: u8,
 }
 
@@ -66,6 +70,10 @@ impl Market {
         + 8   // total_long_size
         + 8   // total_short_size
         + 8   // vault_reserved
+        + 8   // max_age_sec
+        + 8   // max_gap_sec
+        + 8   // first_publish_time
+        + 4   // position_count
         + 1;  // bump
 }
 

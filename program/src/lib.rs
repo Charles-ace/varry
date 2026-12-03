@@ -8,7 +8,7 @@ pub mod state;
 use errors::VarryError;
 use math::{
     compute_payout, compute_return_ppm, market_vault_liability, parse_price_update_v2,
-    DEFAULT_MAX_POSITION_SIZE, MAX_GAP_SEC, MAX_SAMPLE_AGE_SEC, MIN_SAMPLE_AGE_SEC,
+    DEFAULT_MAX_POSITION_SIZE, MIN_SAMPLE_AGE_SEC,
 };
 use state::{Market, Position, Vault, DEMO_FEED_SIZE, SIDE_LONG, SIDE_SHORT};
 
@@ -49,10 +49,13 @@ pub mod varry {
         strike_k: u128,
         n_min: u32,
         is_demo: bool,
+        max_age_sec: i64,
+        max_gap_sec: i64,
     ) -> Result<()> {
         require!(epoch_end > epoch_start, VarryError::InvalidMarketParams);
         require!(strike_k > 0, VarryError::InvalidMarketParams);
         require!(n_min > 0, VarryError::InvalidMarketParams);
+        require!(max_age_sec > 0 && max_gap_sec > 0, VarryError::InvalidMarketParams);
 
         let market = &mut ctx.accounts.market;
         market.market_id = market_id;
@@ -76,6 +79,10 @@ pub mod varry {
         market.total_long_size = 0;
         market.total_short_size = 0;
         market.vault_reserved = 0;
+        market.max_age_sec = max_age_sec;
+        market.max_gap_sec = max_gap_sec;
+        market.first_publish_time = 0;
+        market.position_count = 0;
         market.bump = ctx.bumps.market;
         Ok(())
     }
@@ -114,7 +121,13 @@ pub mod varry {
             market.total_short_size
         };
 
-        let new_reserved = market_vault_liability(new_long, new_short)?;
+        let new_position_count = market
+            .position_count
+            .checked_add(1)
+            .ok_or(VarryError::MathOverflow)?;
+        let new_reserved = market_vault_liability(new_long, new_short)?
+            .checked_add(new_position_count as u64)
+            .ok_or(VarryError::MathOverflow)?;
         let old_reserved = market.vault_reserved;
 
         let rent_min = Rent::get()?.minimum_balance(Vault::SPACE);
@@ -144,6 +157,7 @@ pub mod varry {
         market.vault_reserved = new_reserved;
         market.total_long_size = new_long;
         market.total_short_size = new_short;
+        market.position_count = new_position_count;
 
         let pos = &mut ctx.accounts.position;
         pos.market = market.key();
@@ -180,7 +194,7 @@ pub mod varry {
         let age = now
             .checked_sub(parsed.publish_time)
             .ok_or(VarryError::MathOverflow)?;
-        require!(age <= MAX_SAMPLE_AGE_SEC, VarryError::StaleSample);
+        require!(age <= market.max_age_sec, VarryError::StaleSample);
         require!(age >= MIN_SAMPLE_AGE_SEC, VarryError::FuturePublishTime);
 
         if market.has_sample {
@@ -189,7 +203,7 @@ pub mod varry {
                 VarryError::NonIncreasingPublishTime
             );
             let gap = parsed.publish_time - market.last_publish_time;
-            if gap > MAX_GAP_SEC {
+            if gap > market.max_gap_sec {
                 market.is_void = true;
                 market.last_price = parsed.price;
                 market.last_publish_time = parsed.publish_time;
@@ -216,6 +230,7 @@ pub mod varry {
                 .ok_or(VarryError::MathOverflow)?;
         } else {
             market.has_sample = true;
+            market.first_publish_time = parsed.publish_time;
             market.last_price = parsed.price;
             market.last_publish_time = parsed.publish_time;
             market.sample_count = 1;
@@ -230,10 +245,26 @@ pub mod varry {
         require!(!market.is_settled, VarryError::AlreadySettled);
 
         let now = Clock::get()?.unix_timestamp;
-        require!(now >= market.epoch_end, VarryError::EpochNotEnded);
+        let settle_time = market
+            .epoch_end
+            .checked_add(market.max_age_sec)
+            .ok_or(VarryError::MathOverflow)?;
+        require!(now >= settle_time, VarryError::EpochNotEnded);
 
         let n = market.sample_count.saturating_sub(1);
-        if market.is_void || n < market.n_min {
+        let start_deadline = market
+            .epoch_start
+            .checked_add(market.max_gap_sec)
+            .ok_or(VarryError::MathOverflow)?;
+        let end_cutoff = market
+            .epoch_end
+            .checked_sub(market.max_gap_sec)
+            .ok_or(VarryError::MathOverflow)?;
+        let coverage_failed = market.sample_count == 0
+            || market.first_publish_time > start_deadline
+            || market.last_publish_time < end_cutoff;
+
+        if market.is_void || n < market.n_min || coverage_failed {
             market.is_void = true;
             market.rv = 0;
         } else {
@@ -250,8 +281,10 @@ pub mod varry {
             } else {
                 0
             };
-            let total_payout = long_payout
+            let dust = market.position_count as u64;
+            let total_needed = long_payout
                 .checked_add(short_payout)
+                .and_then(|x| x.checked_add(dust))
                 .ok_or(VarryError::MathOverflow)?;
             let user_collateral = market
                 .total_long_size
@@ -263,12 +296,12 @@ pub mod varry {
                 )
                 .ok_or(VarryError::MathOverflow)?;
 
-            if total_payout > user_collateral {
-                let shortfall = total_payout - user_collateral;
+            if total_needed > user_collateral {
+                let shortfall = total_needed - user_collateral;
                 **vault.to_account_info().try_borrow_mut_lamports()? -= shortfall;
                 **market.to_account_info().try_borrow_mut_lamports()? += shortfall;
-            } else if user_collateral > total_payout {
-                let surplus = user_collateral - total_payout;
+            } else if user_collateral > total_needed {
+                let surplus = user_collateral - total_needed;
                 **market.to_account_info().try_borrow_mut_lamports()? -= surplus;
                 **vault.to_account_info().try_borrow_mut_lamports()? += surplus;
             }
