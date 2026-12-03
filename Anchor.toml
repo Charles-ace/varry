@@ -5,7 +5,7 @@ seeds = false
 skip-lint = false
 
 [programs.devnet]
-varry = "7pWPrYzXxwKz8tjAP7jW4BQbxs9upiKW82XCP3wetVf8"
+varry = "C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi"
 
 [registry]
 url = "https://api.apr.dev"

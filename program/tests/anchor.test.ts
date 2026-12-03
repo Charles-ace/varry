@@ -30,9 +30,12 @@ function u64Le(n: number | BN): Buffer {
 }
 
 async function getChainTime(connection: web3.Connection): Promise<number> {
-  const slot = await connection.getSlot();
-  const t = await connection.getBlockTime(slot);
-  return t ?? Math.floor(Date.now() / 1000);
+  try {
+    const slot = await connection.getSlot("finalized");
+    const t = await connection.getBlockTime(slot);
+    if (t !== null) return t;
+  } catch (_e) {}
+  return Math.floor(Date.now() / 1000);
 }
 
 async function expectError(promise: Promise<any>, label: string) {
@@ -48,12 +51,17 @@ async function expectError(promise: Promise<any>, label: string) {
 }
 
 describe("Varry Phase 1B Devnet Tests", () => {
-  const provider = anchor.AnchorProvider.env();
+  const envProvider = anchor.AnchorProvider.env();
+  const connection = new web3.Connection(envProvider.connection.rpcEndpoint, "confirmed");
+  const provider = new anchor.AnchorProvider(connection, envProvider.wallet, {
+    commitment: "confirmed",
+    preflightCommitment: "confirmed",
+  });
   anchor.setProvider(provider);
 
-  const program = anchor.workspace.Varry as Program<any>;
+  const idl = JSON.parse(require("fs").readFileSync("target/idl/varry.json", "utf8"));
+  const program = new Program(idl, provider) as Program<any>;
   const wallet = provider.wallet as anchor.Wallet;
-  const connection = provider.connection;
 
   const [vaultPda] = web3.PublicKey.findProgramAddressSync(
     [Buffer.from("vault")],
@@ -77,8 +85,8 @@ describe("Varry Phase 1B Devnet Tests", () => {
       program.programId
     );
     const now = await getChainTime(connection);
-    const epochStart = now + 12;
-    const epochEnd = epochStart + prices.length + 12;
+    const epochStart = now + 15;
+    const epochEnd = epochStart + prices.length + 18;
     const sizeS = new BN(10_000_000); // 0.01 SOL
 
     await program.methods
@@ -117,14 +125,24 @@ describe("Varry Phase 1B Devnet Tests", () => {
       .rpc();
 
     const shortUser = web3.Keypair.generate();
-    const fundTx = new web3.Transaction().add(
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+    const fundTx = new web3.Transaction({
+      feePayer: wallet.publicKey,
+      blockhash,
+      lastValidBlockHeight,
+    }).add(
       web3.SystemProgram.transfer({
         fromPubkey: wallet.publicKey,
         toPubkey: shortUser.publicKey,
-        lamports: 40_000_000, // 0.03 SOL collateral + rent/fees
+        lamports: 45_000_000, // 0.03 SOL collateral + rent/fees
       })
     );
-    await provider.sendAndConfirm(fundTx);
+    fundTx.sign(wallet.payer);
+    const fundSig = await connection.sendRawTransaction(fundTx.serialize(), { skipPreflight: true });
+    await connection.confirmTransaction({ signature: fundSig, blockhash, lastValidBlockHeight }, "confirmed");
+    while ((await connection.getBalance(shortUser.publicKey, "confirmed")) < 45_000_000) {
+      await sleep(500);
+    }
 
     const [shortPosPda] = web3.PublicKey.findProgramAddressSync(
       [Buffer.from("position"), marketPda.toBuffer(), shortUser.publicKey.toBuffer()],
@@ -148,14 +166,14 @@ describe("Varry Phase 1B Devnet Tests", () => {
 
     for (let i = 0; i < prices.length; i++) {
       const pubTime = epochStart + i;
-      await program.methods
+      const writeIx = await program.methods
         .writeDemoFeed(new BN(prices[i]), -8, new BN(pubTime), 1)
         .accounts({
           vault: vaultPda,
           demoFeed: demoFeedPda,
           admin: wallet.publicKey,
         })
-        .rpc();
+        .instruction();
 
       await program.methods
         .postSample()
@@ -163,6 +181,7 @@ describe("Varry Phase 1B Devnet Tests", () => {
           market: marketPda,
           feedAccount: demoFeedPda,
         })
+        .preInstructions([writeIx])
         .rpc();
     }
 
@@ -361,13 +380,14 @@ describe("Varry Phase 1B Devnet Tests", () => {
     );
 
     const t0 = now;
-    await program.methods
+    const writeT0Ix = await program.methods
       .writeDemoFeed(new BN(6_500_000_000), -8, new BN(t0), 1)
       .accounts({ vault: vaultPda, demoFeed: demoFeedPda, admin: wallet.publicKey })
-      .rpc();
+      .instruction();
     await program.methods
       .postSample()
       .accounts({ market: marketPda, feedAccount: demoFeedPda })
+      .preInstructions([writeT0Ix])
       .rpc();
 
     await expectError(
@@ -375,30 +395,42 @@ describe("Varry Phase 1B Devnet Tests", () => {
       "duplicate publish_time"
     );
 
-    await program.methods
+    const writeStaleIx = await program.methods
       .writeDemoFeed(new BN(6_500_000_000), -8, new BN(now - 50), 1)
       .accounts({ vault: vaultPda, demoFeed: demoFeedPda, admin: wallet.publicKey })
-      .rpc();
+      .instruction();
     await expectError(
-      program.methods.postSample().accounts({ market: marketPda, feedAccount: demoFeedPda }).rpc(),
+      program.methods
+        .postSample()
+        .accounts({ market: marketPda, feedAccount: demoFeedPda })
+        .preInstructions([writeStaleIx])
+        .rpc(),
       "stale sample >45s"
     );
 
-    await program.methods
+    const writeExpIx = await program.methods
       .writeDemoFeed(new BN(6_500_000_000), -6, new BN(t0 + 2), 1)
       .accounts({ vault: vaultPda, demoFeed: demoFeedPda, admin: wallet.publicKey })
-      .rpc();
+      .instruction();
     await expectError(
-      program.methods.postSample().accounts({ market: marketPda, feedAccount: demoFeedPda }).rpc(),
+      program.methods
+        .postSample()
+        .accounts({ market: marketPda, feedAccount: demoFeedPda })
+        .preInstructions([writeExpIx])
+        .rpc(),
       "wrong exponent"
     );
 
-    await program.methods
+    const writeOutIx = await program.methods
       .writeDemoFeed(new BN(6_500_000_000), -8, new BN(epochEnd), 1)
       .accounts({ vault: vaultPda, demoFeed: demoFeedPda, admin: wallet.publicKey })
-      .rpc();
+      .instruction();
     await expectError(
-      program.methods.postSample().accounts({ market: marketPda, feedAccount: demoFeedPda }).rpc(),
+      program.methods
+        .postSample()
+        .accounts({ market: marketPda, feedAccount: demoFeedPda })
+        .preInstructions([writeOutIx])
+        .rpc(),
       "outside window"
     );
 
@@ -495,7 +527,8 @@ describe("Varry Phase 1B Devnet Tests", () => {
         admin: wallet.publicKey,
         systemProgram: web3.SystemProgram.programId,
       })
-      .rpc();
+      .rpc({ commitment: "confirmed" });
+    await sleep(1000);
 
     const realFeedTx = await program.methods
       .postSample()

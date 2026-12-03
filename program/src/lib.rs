@@ -12,7 +12,7 @@ use math::{
 };
 use state::{Market, Position, Vault, DEMO_FEED_SIZE, SIDE_LONG, SIDE_SHORT};
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi");
 
 #[program]
 pub mod varry {
