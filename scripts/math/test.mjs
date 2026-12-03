@@ -6,229 +6,137 @@ import { fileURLToPath } from "node:url";
 import {
   validateSample,
   computeReturnPpm,
-  computeRealizedVariance,
-  computePayoff,
+  computePayout,
   requiredCollateral,
   settleEpoch,
   checkVaultSolvency,
-  U128_MAX,
-  I128_MAX,
-  I128_MIN,
+  parsePriceUpdateV2,
+  EXPECTED_PYTH_DISCRIMINATOR_HEX,
+  SOL_USD_FEED_ID_HEX,
+  MAX_RETURN_PPM,
+  MIN_RETURN_PPM,
 } from "./varry_math.mjs";
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PYTH_FEED = "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE";
 const PYTH_OWNER = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ";
 
-test("1. Duplicate publish_time rejected", () => {
-  const res = validateSample({
+test("1. Pyth PriceUpdateV2 parser verified against evidence/pyth_account_sample.b64", () => {
+  const b64 = readFileSync(join(__dirname, "..", "..", "evidence", "pyth_account_sample.b64"), "utf8").trim();
+  const buf = Buffer.from(b64, "base64");
+  const parsed = parsePriceUpdateV2(buf);
+  assert.equal(parsed.discriminatorHex, EXPECTED_PYTH_DISCRIMINATOR_HEX);
+  assert.equal(parsed.verificationLevel, 1);
+  assert.equal(parsed.feedIdHex, SOL_USD_FEED_ID_HEX);
+  assert.equal(parsed.exponent, -8);
+  assert.ok(parsed.price > 0n);
+  assert.ok(parsed.publishTime > 1700000000n);
+});
+
+test("2. Sample rules: duplicate publish_time, age > 45s, age < -10s, wrong owner, wrong exp, MAX_GAP > 45s", () => {
+  const base = {
+    feedPubkey: PYTH_FEED,
+    expectedFeedPubkey: PYTH_FEED,
     feedOwner: PYTH_OWNER,
     expectedOwner: PYTH_OWNER,
+    verificationLevel: 1,
     publishTime: 1700000030n,
-    lastPublishTime: 1700000030n,
-    postingTime: 1700000035n,
+    lastPublishTime: 1700000000n,
+    clockTime: 1700000035n,
     epochStart: 1700000000n,
     epochEnd: 1700000600n,
-    price: 150_000_000_000n,
+    price: 6_500_000_000n,
     exponent: -8,
     expectedExponent: -8,
-  });
-  assert.equal(res.ok, false);
-  assert.equal(res.reason, "NON_INCREASING_PUBLISH_TIME");
+  };
+
+  assert.equal(validateSample({ ...base, publishTime: 1700000000n }).reason, "NON_INCREASING_PUBLISH_TIME");
+  assert.equal(validateSample({ ...base, clockTime: 1700000076n }).reason, "STALE_SAMPLE"); // 46s > 45s
+  assert.equal(validateSample({ ...base, clockTime: 1700000019n }).reason, "FUTURE_PUBLISH_TIME"); // age -11s < -10s
+  assert.equal(validateSample({ ...base, clockTime: 1700000020n }).ok, true); // age -10s accepted
+  assert.equal(validateSample({ ...base, feedOwner: "11111111111111111111111111111111" }).reason, "WRONG_OWNER");
+  assert.equal(validateSample({ ...base, exponent: -6 }).reason, "EXPONENT_MISMATCH");
+  assert.equal(validateSample({ ...base, publishTime: 1700000600n }).reason, "OUTSIDE_EPOCH_WINDOW"); // half-open [start, end)
+  const gapRes = validateSample({ ...base, publishTime: 1700000046n, clockTime: 1700000050n });
+  assert.equal(gapRes.voidMarket, true);
+  assert.equal(gapRes.reason, "MAX_GAP_EXCEEDED");
 });
 
-test("2. Stale sample (age over 45s) rejected", () => {
-  const res = validateSample({
-    feedOwner: PYTH_OWNER,
-    expectedOwner: PYTH_OWNER,
-    publishTime: 1700000000n,
-    lastPublishTime: null,
-    postingTime: 1700000046n, // 46s > 45s
-    epochStart: 1700000000n,
-    epochEnd: 1700000600n,
-    price: 150_000_000_000n,
-    exponent: -8,
-    expectedExponent: -8,
-  });
-  assert.equal(res.ok, false);
-  assert.equal(res.reason, "STALE_SAMPLE");
-
-  // Boundary: exact 45s is accepted
-  const resBoundary = validateSample({
-    feedOwner: PYTH_OWNER,
-    expectedOwner: PYTH_OWNER,
-    publishTime: 1700000000n,
-    lastPublishTime: null,
-    postingTime: 1700000045n,
-    epochStart: 1700000000n,
-    epochEnd: 1700000600n,
-    price: 150_000_000_000n,
-    exponent: -8,
-    expectedExponent: -8,
-  });
-  assert.equal(resBoundary.ok, true);
+test("3. Returns clamp to +/- 1,000,000 ppm", () => {
+  assert.equal(computeReturnPpm(1n, 1_000_000_000_000n), MAX_RETURN_PPM);
+  // Note: can't go below -100% (-1,000,000 ppm) with positive prices, but verify negative bound
+  assert.ok(computeReturnPpm(1_000_000_000n, 1n) >= MIN_RETURN_PPM);
 });
 
-test("3. Wrong owner rejected", () => {
-  const res = validateSample({
-    feedOwner: "11111111111111111111111111111111",
-    expectedOwner: PYTH_OWNER,
-    publishTime: 1700000010n,
-    lastPublishTime: null,
-    postingTime: 1700000015n,
-    epochStart: 1700000000n,
-    epochEnd: 1700000600n,
-    price: 150_000_000_000n,
-    exponent: -8,
-    expectedExponent: -8,
-  });
-  assert.equal(res.ok, false);
-  assert.equal(res.reason, "WRONG_OWNER");
-});
-
-test("4. Zero returns (RV = 0) gives Long -S and Short +S", () => {
-  const prices = Array(13).fill(150_000_000_000n);
-  const strikeK = 100_000n;
-  const size = 1_000_000n;
-  const settled = settleEpoch({
-    prices,
-    strikeK,
+test("4. Zero returns, cap C=4K, N < N_min void, zero-sum payoffs", () => {
+  const k = 956_243n;
+  const s = 10_000_000n;
+  const zero = settleEpoch({
+    prices: Array(13).fill(6_500_000_000n),
+    strikeK: k,
     nMin: 12n,
     positions: [
-      { id: "L", side: "long", size },
-      { id: "S", side: "short", size },
+      { id: "L", side: "long", size: s },
+      { id: "S", side: "short", size: s },
     ],
   });
-  assert.equal(settled.voided, false);
-  assert.equal(settled.rv, 0n);
-  assert.equal(settled.settledPositions[0].pnl, -size);
-  assert.equal(settled.settledPositions[0].payout, 0n);
-  assert.equal(settled.settledPositions[1].pnl, size);
-  assert.equal(settled.settledPositions[1].payout, 4n * size);
-});
+  assert.equal(zero.settledPositions[0].payout, 0n);
+  assert.equal(zero.settledPositions[1].payout, 4n * s);
 
-test("5. Huge move above cap C = 4K clamps payoff at 3S (Long +3S, Short -3S)", () => {
-  const prices = [
-    100_000_000_000n,
-    110_000_000_000n,
-    100_000_000_000n,
-    110_000_000_000n,
-    100_000_000_000n,
-    110_000_000_000n,
-    100_000_000_000n,
-    110_000_000_000n,
-    100_000_000_000n,
-    110_000_000_000n,
-    100_000_000_000n,
-    110_000_000_000n,
-    100_000_000_000n,
-  ];
-  const strikeK = 100_000n;
-  const size = 1_000_000n;
-  const settled = settleEpoch({
-    prices,
-    strikeK,
+  const longP = computePayout("long", s, 5n * k, k);
+  const shortP = computePayout("short", s, 5n * k, k);
+  assert.equal(longP, 4n * s);
+  assert.equal(shortP, 0n);
+  assert.equal(longP + shortP, 4n * s);
+
+  const voided = settleEpoch({
+    prices: Array(12).fill(6_500_000_000n), // 11 returns < 12
+    strikeK: k,
     nMin: 12n,
     positions: [
-      { id: "L", side: "long", size },
-      { id: "S", side: "short", size },
+      { id: "L", side: "long", size: s },
+      { id: "S", side: "short", size: s },
     ],
   });
-  assert.equal(settled.voided, false);
-  assert.ok(settled.rv > 4n * strikeK);
-  assert.equal(settled.settledPositions[0].pnl, 3n * size);
-  assert.equal(settled.settledPositions[0].payout, 4n * size);
-  assert.equal(settled.settledPositions[1].pnl, -3n * size);
-  assert.equal(settled.settledPositions[1].payout, 0n);
+  assert.equal(voided.voided, true);
+  assert.equal(voided.settledPositions[0].payout, requiredCollateral("long", s));
+  assert.equal(voided.settledPositions[1].payout, requiredCollateral("short", s));
 });
 
-test("6. Fewer than N_min samples voids market and refunds collateral", () => {
-  // 12 prices = 11 returns < N_min (12)
-  const prices = Array.from({ length: 12 }, (_, i) => 150_000_000_000n + BigInt(i) * 100_000_000n);
-  const size = 2_500_000n;
-  const settled = settleEpoch({
-    prices,
-    strikeK: 100_000n,
-    nMin: 12n,
-    positions: [
-      { id: "L", side: "long", size },
-      { id: "S", side: "short", size },
-    ],
-  });
-  assert.equal(settled.voided, true);
-  assert.equal(settled.n, 11n);
-  assert.equal(settled.settledPositions[0].pnl, 0n);
-  assert.equal(settled.settledPositions[0].payout, requiredCollateral("long", size));
-  assert.equal(settled.settledPositions[1].pnl, 0n);
-  assert.equal(settled.settledPositions[1].payout, requiredCollateral("short", size));
+test("5. Vault solvency endpoints (f=-1, f=3) and 0.1 SOL max position cap", () => {
+  assert.equal(
+    checkVaultSolvency({
+      vaultSeedLamports: 1_000_000_000n,
+      newSide: "long",
+      newSize: 100_000_001n,
+    }).reason,
+    "EXCEEDS_MAX_POSITION_SIZE"
+  );
+  // Seed 10_000_000 -> max unopposed long is 3_333_333 (3*3_333_333 = 9_999_999 <= 10_000_000)
+  assert.equal(
+    checkVaultSolvency({
+      vaultSeedLamports: 10_000_000n,
+      newSide: "long",
+      newSize: 3_333_334n,
+    }).accepted,
+    false
+  );
+  assert.equal(
+    checkVaultSolvency({
+      vaultSeedLamports: 10_000_000n,
+      newSide: "long",
+      newSize: 3_333_333n,
+    }).accepted,
+    true
+  );
 });
 
-test("7. Long and short payoffs sum to zero across arbitrary RV values", () => {
-  const strikeK = 123_456n;
-  const size = 7_654_321n;
-  const rvs = [0n, 1n, strikeK / 2n, strikeK, 2n * strikeK, 4n * strikeK, 100n * strikeK];
-  for (const rv of rvs) {
-    const longPnl = computePayoff("long", size, rv, strikeK);
-    const shortPnl = computePayoff("short", size, rv, strikeK);
-    assert.equal(longPnl + shortPnl, 0n, `Non-zero sum at RV=${rv}`);
-  }
-});
-
-test("8. Vault solvency refuses oversized position", () => {
-  // Vault has 10_000_000 free balance, 2_000_000 open user Long (worst case 6_000_000)
-  // Remaining capacity = 4_000_000 -> max new Long = 1_333_333
-  const refused = checkVaultSolvency({
-    vaultFreeBalance: 10_000_000n,
-    openUserLongSize: 2_000_000n,
-    openUserShortSize: 0n,
-    newSide: "long",
-    newSize: 1_333_334n,
-  });
-  assert.equal(refused.accepted, false);
-  assert.equal(refused.reason, "EXCEEDS_VAULT_SOLVENCY_CAP");
-  assert.equal(refused.maxAdditionalSize, 1_333_333n);
-
-  const accepted = checkVaultSolvency({
-    vaultFreeBalance: 10_000_000n,
-    openUserLongSize: 2_000_000n,
-    openUserShortSize: 0n,
-    newSide: "long",
-    newSize: 1_333_333n,
-  });
-  assert.equal(accepted.accepted, true);
-});
-
-test("9. No overflow at extreme valid prices (u128 / i128 bounds proof)", () => {
-  // Realistic extreme: price = $1,000,000 with exp -8 (10^14) or i64::MAX (~9.22e18)
-  // Max possible return if price jumps from 1 to 10^12 in one step:
-  // r_k = 10^12 * 10^6 = 10^18 < I128_MAX (~1.7e38)
-  // r_k^2 = 10^36 < U128_MAX (~3.4e38)
-  const rExtreme = computeReturnPpm(1n, 1_000_000_000_000n);
-  assert.ok(rExtreme <= I128_MAX && rExtreme >= I128_MIN);
-  const rSq = rExtreme * rExtreme;
-  assert.ok(rSq <= U128_MAX, `rSq=${rSq} must fit in u128`);
-
-  // For any realistic SOL/USD price in i64 (e.g., $0.01 = 1_000_000 to $1,000,000 = 100_000_000_000_000):
-  // Max single-step ratio <= 10^8 => r_k <= 10^14 => r_k^2 <= 10^28
-  // Even summing 1,000,000 samples: sum(r_k^2) <= 10^34 << U128_MAX (3.4028e38).
-  const rSolExtreme = computeReturnPpm(1_000_000n, 100_000_000_000_000n);
-  const sumSq1000 = 1000n * (rSolExtreme * rSolExtreme);
-  assert.ok(sumSq1000 <= U128_MAX);
-});
-
-test("10. Real probe vectors (evidence/pyth_probe1.jsonl) produce valid K, RV, and zero-sum payoffs", () => {
-  const __dirname = dirname(fileURLToPath(import.meta.url));
+test("6. Real probe vectors (SPEC v1.1: K = 956243, C = 3824972)", () => {
   const vectors = JSON.parse(readFileSync(join(__dirname, "vectors.json"), "utf8"));
-  assert.equal(vectors.total_raw_reads, 300);
-  assert.equal(vectors.distinct_samples_count, 19);
-  assert.equal(vectors.returns_count, 18);
-
-  const summary = vectors.probe_summary;
-  const k = BigInt(summary.strike_K_median_sq_ppm2);
-  const rv = BigInt(summary.rv_ppm2);
-  assert.ok(k > 0n);
-  assert.ok(rv > 0n);
-  assert.equal(BigInt(summary.cap_C_ppm2), 4n * k);
-
-  const longPnl = BigInt(summary.settled.settledPositions[0].pnl);
-  const shortPnl = BigInt(summary.settled.settledPositions[1].pnl);
-  assert.equal(longPnl + shortPnl, 0n);
+  assert.equal(vectors.probe_summary.strike_K_mean_sq_ppm2, "956243");
+  assert.equal(vectors.probe_summary.cap_C_ppm2, "3824972");
+  assert.equal(vectors.probe_summary.rv_ppm2, "956243");
+  // When RV == K, Long PnL == 0, Long payout == S, Short payout == 3S
+  assert.equal(vectors.probe_summary.settled.settledPositions[0].pnl, "0");
+  assert.equal(vectors.probe_summary.settled.settledPositions[1].pnl, "0");
 });

@@ -4,9 +4,7 @@ import { dirname, join } from "node:path";
 import {
   computeReturnPpm,
   computeRealizedVariance,
-  computeMedianSquaredReturn,
-  computePayoff,
-  requiredCollateral,
+  computeMeanSquaredReturn,
   settleEpoch,
   U128_MAX,
 } from "./varry_math.mjs";
@@ -18,7 +16,6 @@ function bigIntReplacer(_key, value) {
   return typeof value === "bigint" ? value.toString() : value;
 }
 
-// 1. Parse real probe log and dedupe by pub_time
 const rawLines = readFileSync(probePath, "utf8")
   .split(/\r?\n/)
   .filter((line) => line.trim().length > 0);
@@ -58,9 +55,9 @@ for (let i = 1; i < probeSamples.length; i++) {
 
 const returnsArr = probeReturns.map((x) => x.r_ppm);
 const probeRv = computeRealizedVariance(returnsArr);
-const probeK = computeMedianSquaredReturn(returnsArr);
+const probeK = computeMeanSquaredReturn(returnsArr); // SPEC v1.1: MEAN of squared returns
 const probeCapC = 4n * probeK;
-const testSizeS = 1_000_000n;
+const testSizeS = 10_000_000n; // 0.01 SOL in lamports
 
 const probeSettled = settleEpoch({
   prices: probePrices,
@@ -72,8 +69,7 @@ const probeSettled = settleEpoch({
   ],
 });
 
-// 2. Synthetic reference vectors
-const zeroReturnPrices = Array(13).fill(150_000_000_000n);
+const zeroReturnPrices = Array(13).fill(6_500_000_000n);
 const zeroSettled = settleEpoch({
   prices: zeroReturnPrices,
   strikeK: probeK,
@@ -85,19 +81,19 @@ const zeroSettled = settleEpoch({
 });
 
 const hugePrices = [
-  100_000_000_000n,
-  110_000_000_000n,
-  100_000_000_000n,
-  110_000_000_000n,
-  100_000_000_000n,
-  110_000_000_000n,
-  100_000_000_000n,
-  110_000_000_000n,
-  100_000_000_000n,
-  110_000_000_000n,
-  100_000_000_000n,
-  110_000_000_000n,
-  100_000_000_000n,
+  100_000_000n,
+  110_000_000n,
+  100_000_000n,
+  110_000_000n,
+  100_000_000n,
+  110_000_000n,
+  100_000_000n,
+  110_000_000n,
+  100_000_000n,
+  110_000_000n,
+  100_000_000n,
+  110_000_000n,
+  100_000_000n,
 ];
 const hugeSettled = settleEpoch({
   prices: hugePrices,
@@ -109,7 +105,7 @@ const hugeSettled = settleEpoch({
   ],
 });
 
-const voidPrices = Array.from({ length: 12 }, (_, i) => 150_000_000_000n + BigInt(i) * 100_000_000n);
+const voidPrices = Array.from({ length: 12 }, (_, i) => 6_500_000_000n + BigInt(i) * 1_000_000n);
 const voidSettled = settleEpoch({
   prices: voidPrices,
   strikeK: probeK,
@@ -120,12 +116,11 @@ const voidSettled = settleEpoch({
   ],
 });
 
-const extremeP0 = 1n;
-const extremeP1 = 1_000_000_000_000n;
-const extremeR = computeReturnPpm(extremeP0, extremeP1);
+const extremeR = computeReturnPpm(1n, 1_000_000_000_000n); // clamped to +1,000,000
 const extremeRv = computeRealizedVariance([extremeR]);
 
 const vectors = {
+  spec_version: "1.1",
   source_probe_file: "evidence/pyth_probe1.jsonl",
   total_raw_reads: rawLines.length,
   distinct_samples_count: probeSamples.length,
@@ -134,12 +129,9 @@ const vectors = {
   probe_returns: probeReturns,
   probe_summary: {
     rv_ppm2: probeRv,
-    strike_K_median_sq_ppm2: probeK,
+    strike_K_mean_sq_ppm2: probeK,
     cap_C_ppm2: probeCapC,
-    sorted_r_sq_ppm2: probeReturns
-      .map((x) => x.r_sq)
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-    test_size_S: testSizeS,
+    test_size_S_lamports: testSizeS,
     settled: probeSettled,
   },
   synthetic_vectors: {
@@ -160,10 +152,10 @@ const vectors = {
       nMin: 12n,
       result: voidSettled,
     },
-    extreme_u128_bound_check: {
-      p0: extremeP0,
-      p1: extremeP1,
-      r_ppm: extremeR,
+    clamped_extreme_return: {
+      p0: 1n,
+      p1: 1_000_000_000_000n,
+      r_ppm_clamped: extremeR,
       rv: extremeRv,
       u128_max: U128_MAX,
       fits_u128: extremeRv <= U128_MAX,
@@ -174,5 +166,5 @@ const vectors = {
 const outPath = join(__dirname, "vectors.json");
 writeFileSync(outPath, JSON.stringify(vectors, bigIntReplacer, 2) + "\n", "utf8");
 console.log(
-  `Wrote ${outPath} | raw_reads=${rawLines.length} distinct=${probeSamples.length} N=${probeReturns.length} RV=${probeRv} K=${probeK}`
+  `Wrote ${outPath} | raw_reads=${rawLines.length} distinct=${probeSamples.length} N=${probeReturns.length} RV=${probeRv} K=${probeK} C=${probeCapC}`
 );
