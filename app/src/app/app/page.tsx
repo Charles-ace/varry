@@ -223,8 +223,24 @@ export default function AppConsolePage() {
 
   useEffect(() => {
     refreshBalance();
-    const id = setInterval(refreshBalance, 10000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      refreshBalance();
+    }, 20000);
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        refreshBalance();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVis);
+    }
+    return () => {
+      clearInterval(id);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVis);
+      }
+    };
   }, [refreshBalance]);
 
   const confirmByPolling = useCallback(
@@ -495,6 +511,7 @@ export default function AppConsolePage() {
   useEffect(() => {
     if (!demoMarket || demoMarket.isSettled || skipDemoTicks) return;
     const id = setInterval(async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       if (demoTickLock.current || skipDemoTicks) return;
       const now = Math.floor(Date.now() / 1000);
       if (now < demoMarket.epochStart || now >= demoMarket.epochEnd) return;
@@ -641,7 +658,8 @@ export default function AppConsolePage() {
 
   useEffect(() => {
     if (!realMarket || realMarket.isSettled) return;
-    const id = setInterval(async () => {
+    const runCrank = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       if (realCrankLock.current) return;
       realCrankLock.current = true;
       try {
@@ -665,8 +683,20 @@ export default function AppConsolePage() {
       } catch {} finally {
         realCrankLock.current = false;
       }
-    }, 20000);
-    return () => clearInterval(id);
+    };
+    const id = setInterval(runCrank, 20000);
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden) runCrank();
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVis);
+    }
+    return () => {
+      clearInterval(id);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVis);
+      }
+    };
   }, [realMarket, loadRealStatus]);
 
   const handleJoinReal = async (side: 0 | 1) => {

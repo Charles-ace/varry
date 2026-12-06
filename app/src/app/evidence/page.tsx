@@ -65,6 +65,15 @@ const RUNS = [
       { label: "Sample Game #15", href: "https://explorer.solana.com/address/9GaXzZuVH17ye9cQPRfqG8jhnH7rWcih2dguHXhzJTJ5?cluster=devnet" },
     ],
   },
+  {
+    name: "Phase 2F — 2x4 Concurrent Soak & Capacity (8 Games)",
+    detail: "4 simultaneous games x 2 rounds on Helius Developer plan (50 RPS, 60/60 burst in 1.84s): 8/8 settled & claimed, 0 voids, 0 429s, 100% reconciled (median 137.2s).",
+    links: [
+      { label: "Concurrent Report (GitHub)", href: "https://github.com/Charles-ace/varry/blob/master/evidence/concurrent_soak.md" },
+      { label: "Batch 1 Game #1", href: "https://explorer.solana.com/address/J5JGFeUYajGiZvm9NKi4Crwx3KdFEE2NxJ2AtGHAWX1h?cluster=devnet" },
+      { label: "Batch 2 Game #8", href: "https://explorer.solana.com/address/HTUBGf5kFXdckAg5ctZgcEMqHX1cFF2C41qA9xUVvHJV?cluster=devnet" },
+    ],
+  },
 ];
 
 export default function EvidencePage() {

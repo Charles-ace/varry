@@ -37,11 +37,13 @@ export async function POST(req: NextRequest) {
       return data;
     };
 
+    let source = "primary";
     const callRpc = async () => {
       try {
         return await callEndpoint(rpcUrl);
       } catch (err: any) {
         if (rpcUrl !== PUBLIC_DEVNET_RPC && String(err?.message || "").includes("429")) {
+          source = "fallback";
           return await callEndpoint(PUBLIC_DEVNET_RPC);
         }
         throw err;
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
     };
 
     const result = method === "sendTransaction" ? await spacedSend(callRpc) : await withRetry429(callRpc);
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: { "x-rpc-source": source } });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "RPC proxy error" }, { status: 502 });
   }

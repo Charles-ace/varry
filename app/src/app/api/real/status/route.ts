@@ -116,8 +116,14 @@ function classifyRealHealth(m: SerializedMarket, now: number): { health: RealHea
   return { health: "running-healthy", reason: "Samples arriving within coverage limits." };
 }
 
+let statusCache: { data: any; ts: number } | null = null;
+const STATUS_CACHE_TTL_MS = 10_000;
+
 export async function GET() {
   try {
+    if (statusCache && Date.now() - statusCache.ts < STATUS_CACHE_TTL_MS) {
+      return NextResponse.json(statusCache.data);
+    }
     const { connection, admin } = getServerContext();
     const vaultPda = getVaultPda();
     const [now, adminBal, markets, feedInfo, marketPriceUsd] = await Promise.all([
@@ -219,7 +225,7 @@ export async function GET() {
 
     const past = withHealth.filter((m) => m.isSettled).slice(0, 6);
 
-    return NextResponse.json({
+    const payload = {
       ok: true,
       chainNow: now,
       faucetLow: adminBal < ADMIN_FLOOR_LAMPORTS,
@@ -235,7 +241,9 @@ export async function GET() {
       current,
       past,
       evidenceEpoch1: REAL_EPOCH_1_EVIDENCE,
-    });
+    };
+    statusCache = { data: payload, ts: Date.now() };
+    return NextResponse.json(payload);
   } catch (err: any) {
     return NextResponse.json({ error: plainError(err) }, { status: 500 });
   }
