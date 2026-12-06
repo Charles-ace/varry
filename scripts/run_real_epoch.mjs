@@ -1,5 +1,5 @@
-import * as anchor from "@coral-xyz/anchor";
-import { Program, BN } from "@coral-xyz/anchor";
+import anchor from "@coral-xyz/anchor";
+const { Program, BN } = anchor;
 import * as web3 from "@solana/web3.js";
 import * as fs from "fs";
 
@@ -14,19 +14,19 @@ const START_LEAD_SEC = 90;
 const SIZE_S = new BN(10_000_000); // 0.01 SOL
 
 const LOG_PATH = "evidence/real_epoch_1.jsonl";
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function logEvent(obj: Record<string, any>) {
+function logEvent(obj) {
   const line = JSON.stringify({ ts: new Date().toISOString(), ...obj });
   fs.appendFileSync(LOG_PATH, line + "\n", "utf8");
   console.log(line);
 }
 
-function u64Le(n: number | BN): Buffer {
+function u64Le(n) {
   return new BN(n).toArrayLike(Buffer, "le", 8);
 }
 
-async function getChainTime(connection: web3.Connection): Promise<number> {
+async function getChainTime(connection) {
   try {
     const slot = await connection.getSlot("finalized");
     const t = await connection.getBlockTime(slot);
@@ -48,8 +48,8 @@ async function main() {
   anchor.setProvider(provider);
 
   const idl = JSON.parse(fs.readFileSync("target/idl/varry.json", "utf8"));
-  const program = new Program(idl, provider) as Program<any>;
-  const admin = provider.wallet as anchor.Wallet;
+  const program = new Program(idl, provider);
+  const admin = provider.wallet;
 
   const [vaultPda] = web3.PublicKey.findProgramAddressSync([Buffer.from("vault")], program.programId);
 
@@ -105,7 +105,7 @@ async function main() {
   for (const [label, kp, amt] of [
     ["longUser", longUser, 20_000_000],
     ["shortUser", shortUser, 40_000_000],
-  ] as const) {
+  ]) {
     const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
     const tx = new web3.Transaction({ feePayer: admin.publicKey, blockhash, lastValidBlockHeight }).add(
       web3.SystemProgram.transfer({ fromPubkey: admin.publicKey, toPubkey: kp.publicKey, lamports: amt })
@@ -180,7 +180,7 @@ async function main() {
           lastPostedPubTime = pubTime;
           lastPostWallMs = Date.now();
           logEvent({ event: "post_sample", pubTime, price, tx: sampleTx });
-        } catch (err: any) {
+        } catch (err) {
           logEvent({ event: "post_sample_error", pubTime, error: err?.message ?? String(err) });
         }
       }
@@ -197,7 +197,7 @@ async function main() {
     .settle()
     .accounts({ vault: vaultPda, market: marketPda })
     .rpc();
-  const marketAcc: any = await (program.account as any).market.fetch(marketPda);
+  const marketAcc = await program.account.market.fetch(marketPda);
   logEvent({
     event: "settle",
     tx: settleTx,

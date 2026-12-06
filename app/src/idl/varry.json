@@ -1,0 +1,933 @@
+﻿{
+  "address": "C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi",
+  "metadata": {
+    "name": "varry",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Varry (VarPerp) — On-chain realized variance market on Solana"
+  },
+  "instructions": [
+    {
+      "name": "claim",
+      "discriminator": [
+        62,
+        198,
+        214,
+        193,
+        213,
+        159,
+        108,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_market",
+      "discriminator": [
+        103,
+        226,
+        97,
+        235,
+        200,
+        188,
+        251,
+        254
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "market_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "market_id",
+          "type": "u64"
+        },
+        {
+          "name": "feed_account",
+          "type": "pubkey"
+        },
+        {
+          "name": "expected_owner",
+          "type": "pubkey"
+        },
+        {
+          "name": "expected_exponent",
+          "type": "i32"
+        },
+        {
+          "name": "epoch_start",
+          "type": "i64"
+        },
+        {
+          "name": "epoch_end",
+          "type": "i64"
+        },
+        {
+          "name": "strike_k",
+          "type": "u128"
+        },
+        {
+          "name": "n_min",
+          "type": "u32"
+        },
+        {
+          "name": "is_demo",
+          "type": "bool"
+        },
+        {
+          "name": "max_age_sec",
+          "type": "i64"
+        },
+        {
+          "name": "max_gap_sec",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "init_demo_feed",
+      "discriminator": [
+        74,
+        191,
+        159,
+        172,
+        2,
+        250,
+        69,
+        87
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "demo_feed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  109,
+                  111,
+                  95,
+                  102,
+                  101,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "admin"
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_vault",
+      "discriminator": [
+        48,
+        191,
+        163,
+        44,
+        71,
+        129,
+        63,
+        164
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "seed_lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "open_position",
+      "discriminator": [
+        135,
+        128,
+        47,
+        77,
+        15,
+        152,
+        240,
+        49
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "side",
+          "type": "u8"
+        },
+        {
+          "name": "size",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "post_sample",
+      "discriminator": [
+        98,
+        100,
+        231,
+        60,
+        159,
+        134,
+        86,
+        185
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "feed_account"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "settle",
+      "discriminator": [
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "write_demo_feed",
+      "discriminator": [
+        125,
+        149,
+        116,
+        93,
+        78,
+        24,
+        228,
+        120
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "demo_feed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  109,
+                  111,
+                  95,
+                  102,
+                  101,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "admin"
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "price",
+          "type": "i64"
+        },
+        {
+          "name": "exponent",
+          "type": "i32"
+        },
+        {
+          "name": "publish_time",
+          "type": "i64"
+        },
+        {
+          "name": "verification_level",
+          "type": "u8"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Market",
+      "discriminator": [
+        219,
+        190,
+        213,
+        55,
+        0,
+        227,
+        198,
+        154
+      ]
+    },
+    {
+      "name": "Position",
+      "discriminator": [
+        170,
+        188,
+        143,
+        228,
+        122,
+        64,
+        247,
+        208
+      ]
+    },
+    {
+      "name": "Vault",
+      "discriminator": [
+        211,
+        8,
+        232,
+        43,
+        2,
+        152,
+        117,
+        119
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Unauthorized admin"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidMarketParams",
+      "msg": "Invalid market parameters"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidSide",
+      "msg": "Invalid position side (must be 0=Long or 1=Short)"
+    },
+    {
+      "code": 6003,
+      "name": "NonPositiveSize",
+      "msg": "Position size must be positive"
+    },
+    {
+      "code": 6004,
+      "name": "ExceedsMaxPositionSize",
+      "msg": "Position size exceeds per-user cap (0.1 SOL)"
+    },
+    {
+      "code": 6005,
+      "name": "EpochAlreadyStarted",
+      "msg": "Positions can only be opened before epoch_start"
+    },
+    {
+      "code": 6006,
+      "name": "ExceedsVaultSolvency",
+      "msg": "Insufficient vault solvency to back position"
+    },
+    {
+      "code": 6007,
+      "name": "WrongFeedAccount",
+      "msg": "Wrong feed account"
+    },
+    {
+      "code": 6008,
+      "name": "WrongFeedOwner",
+      "msg": "Wrong feed account owner"
+    },
+    {
+      "code": 6009,
+      "name": "InvalidFeedData",
+      "msg": "Invalid PriceUpdateV2 account data"
+    },
+    {
+      "code": 6010,
+      "name": "NotFullVerification",
+      "msg": "PriceUpdateV2 verification_level must be Full"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidPrice",
+      "msg": "Feed price must be strictly positive"
+    },
+    {
+      "code": 6012,
+      "name": "ExponentMismatch",
+      "msg": "Feed exponent does not match market expected_exponent"
+    },
+    {
+      "code": 6013,
+      "name": "OutsideEpochWindow",
+      "msg": "Sample publish_time is outside [epoch_start, epoch_end)"
+    },
+    {
+      "code": 6014,
+      "name": "StaleSample",
+      "msg": "Sample age exceeds 45 seconds"
+    },
+    {
+      "code": 6015,
+      "name": "FuturePublishTime",
+      "msg": "Sample publish_time is too far in the future (age < -10s)"
+    },
+    {
+      "code": 6016,
+      "name": "NonIncreasingPublishTime",
+      "msg": "Sample publish_time must be strictly greater than last accepted"
+    },
+    {
+      "code": 6017,
+      "name": "EpochNotEnded",
+      "msg": "Epoch has not ended yet"
+    },
+    {
+      "code": 6018,
+      "name": "AlreadySettled",
+      "msg": "Market is already settled"
+    },
+    {
+      "code": 6019,
+      "name": "NotSettled",
+      "msg": "Market is not settled yet"
+    },
+    {
+      "code": 6020,
+      "name": "AlreadyClaimed",
+      "msg": "Position already claimed"
+    },
+    {
+      "code": 6021,
+      "name": "MathOverflow",
+      "msg": "Math overflow"
+    }
+  ],
+  "types": [
+    {
+      "name": "Market",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "feed_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "expected_owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "expected_exponent",
+            "type": "i32"
+          },
+          {
+            "name": "epoch_start",
+            "type": "i64"
+          },
+          {
+            "name": "epoch_end",
+            "type": "i64"
+          },
+          {
+            "name": "strike_k",
+            "type": "u128"
+          },
+          {
+            "name": "n_min",
+            "type": "u32"
+          },
+          {
+            "name": "is_demo",
+            "type": "bool"
+          },
+          {
+            "name": "sample_count",
+            "type": "u32"
+          },
+          {
+            "name": "last_price",
+            "type": "i64"
+          },
+          {
+            "name": "last_publish_time",
+            "type": "i64"
+          },
+          {
+            "name": "has_sample",
+            "type": "bool"
+          },
+          {
+            "name": "sum_r_sq",
+            "type": "u128"
+          },
+          {
+            "name": "rv",
+            "type": "u128"
+          },
+          {
+            "name": "is_void",
+            "type": "bool"
+          },
+          {
+            "name": "is_settled",
+            "type": "bool"
+          },
+          {
+            "name": "total_long_size",
+            "type": "u64"
+          },
+          {
+            "name": "total_short_size",
+            "type": "u64"
+          },
+          {
+            "name": "vault_reserved",
+            "type": "u64"
+          },
+          {
+            "name": "max_age_sec",
+            "type": "i64"
+          },
+          {
+            "name": "max_gap_sec",
+            "type": "i64"
+          },
+          {
+            "name": "first_publish_time",
+            "type": "i64"
+          },
+          {
+            "name": "position_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Position",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "size",
+            "type": "u64"
+          },
+          {
+            "name": "collateral",
+            "type": "u64"
+          },
+          {
+            "name": "claimed",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Vault",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "locked_worst_case",
+            "type": "u64"
+          },
+          {
+            "name": "max_position_size",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}

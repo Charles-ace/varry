@@ -1,0 +1,1107 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import * as web3 from "@solana/web3.js";
+import { BrandMark } from "@/components/Navbar";
+import {
+  DEVNET_RPC,
+  buildClaimTx,
+  buildOpenPositionTx,
+  explorerAddress,
+  explorerTx,
+  getOrCreateBurner,
+  getPositionPda,
+  lamportsToSol,
+  resetBurner,
+} from "@/lib/client-tx";
+
+type RealHealth =
+  | "upcoming"
+  | "running-healthy"
+  | "running-at-risk"
+  | "void-bound"
+  | "settled"
+  | "void";
+
+interface MarketState {
+  marketPda: string;
+  marketId: string;
+  epochStart: number;
+  epochEnd: number;
+  strikeK: string;
+  nMin: number;
+  isDemo: boolean;
+  sampleCount: number;
+  returnsCount: number;
+  lastPrice: string;
+  lastPublishTime: number;
+  firstPublishTime: number;
+  hasSample: boolean;
+  runningRv: string;
+  rv: string;
+  isVoid: boolean;
+  isSettled: boolean;
+  totalLongSize: string;
+  totalShortSize: string;
+  positionCount: number;
+  maxAgeSec: number;
+  maxGapSec: number;
+  health?: RealHealth;
+  reason?: string;
+}
+
+interface TickPoint {
+  t: number;
+  priceUsd: number;
+  swing: number;
+}
+
+interface TxLinkItem {
+  label: string;
+  sig: string;
+}
+
+async function fetchJson(url: string, init?: RequestInit): Promise<any> {
+  const res = await fetch(url, init);
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(res.ok ? "Unexpected non-JSON response from server." : `Server error (${res.status}). Please retry.`);
+  }
+  if (!res.ok || data?.error) {
+    const err: any = new Error(data?.error || `Request failed (${res.status})`);
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+function fmtPrice(raw: string): string {
+  const n = Number(raw);
+  if (!n) return "$—";
+  return `$${(n / 1e8).toFixed(2)}`;
+}
+
+function fmtSec(s: number): string {
+  const clamped = Math.max(0, Math.floor(s));
+  const m = Math.floor(clamped / 60);
+  const r = clamped % 60;
+  return `${m}:${r.toString().padStart(2, "0")}`;
+}
+
+function swingScore(rvStr: string): string {
+  const n = Number(rvStr);
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  return n.toLocaleString("en-US");
+}
+
+function healthBadge(health?: RealHealth): { label: string; cls: string } {
+  switch (health) {
+    case "upcoming":
+      return { label: "UPCOMING (JOINABLE)", cls: "pill-sky" };
+    case "running-healthy":
+      return { label: "RUNNING HEALTHY", cls: "pill-mint" };
+    case "running-at-risk":
+      return { label: "RUNNING AT RISK", cls: "pill-butter" };
+    case "void-bound":
+      return { label: "VOID-BOUND (REFUNDING)", cls: "pill-blush" };
+    case "settled":
+      return { label: "SETTLED", cls: "pill-mint" };
+    case "void":
+      return { label: "VOID (REFUNDED)", cls: "pill-blush" };
+    default:
+      return { label: "LOADING", cls: "pill-lavender" };
+  }
+}
+
+function MiniPriceChart({ points }: { points: TickPoint[] }) {
+  if (points.length < 2) {
+    return (
+      <div
+        className="chart-frame"
+        style={{
+          height: 148,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "#666",
+          fontSize: 14,
+        }}
+      >
+        Waiting for price ticks...
+      </div>
+    );
+  }
+  const prices = points.map((p) => p.priceUsd);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const span = Math.max(0.0001, max - min);
+  const w = 520;
+  const h = 120;
+  const coords = points
+    .map((p, i) => {
+      const x = (i / (points.length - 1)) * (w - 20) + 10;
+      const y = h - 10 - ((p.priceUsd - min) / span) * (h - 20);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+
+  return (
+    <div className="chart-frame">
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: 120, display: "block" }}>
+        <polyline fill="none" stroke="#1d1d1d" strokeWidth="2.5" strokeLinejoin="round" points={coords} />
+        {points.map((p, i) => {
+          const x = (i / (points.length - 1)) * (w - 20) + 10;
+          const y = h - 10 - ((p.priceUsd - min) / span) * (h - 20);
+          return <circle key={i} cx={x} cy={y} r="3.5" fill="#e3e3ff" stroke="#1d1d1d" strokeWidth="1.5" />;
+        })}
+      </svg>
+      <div
+        style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#555", marginTop: 6 }}
+        className="tnum"
+      >
+        <span>Low: ${min.toFixed(2)}</span>
+        <span>Latest: ${prices[prices.length - 1].toFixed(2)}</span>
+        <span>High: ${max.toFixed(2)}</span>
+      </div>
+    </div>
+  );
+}
+
+export default function AppConsolePage() {
+  const connection = useMemo(() => new web3.Connection(DEVNET_RPC, "confirmed"), []);
+
+  // Wallet state
+  const [burner, setBurner] = useState<web3.Keypair | null>(null);
+  const [extPubkey, setExtPubkey] = useState<web3.PublicKey | null>(null);
+  const [walletBal, setWalletBal] = useState<number>(0);
+  const [dripBusy, setDripBusy] = useState(false);
+  const [walletMsg, setWalletMsg] = useState<string>("");
+  const [dripTx, setDripTx] = useState<string | null>(null);
+  const [faucetLow, setFaucetLow] = useState(false);
+  const [copiedAddr, setCopiedAddr] = useState(false);
+
+  const activePubkey = extPubkey || burner?.publicKey || null;
+
+  const refreshBalance = useCallback(async () => {
+    if (!activePubkey) return;
+    try {
+      const bal = await connection.getBalance(activePubkey, "confirmed");
+      setWalletBal(bal);
+    } catch {}
+  }, [activePubkey, connection]);
+
+  useEffect(() => {
+    const kp = getOrCreateBurner();
+    setBurner(kp);
+  }, []);
+
+  useEffect(() => {
+    refreshBalance();
+    const id = setInterval(refreshBalance, 10000);
+    return () => clearInterval(id);
+  }, [refreshBalance]);
+
+  const confirmByPolling = useCallback(
+    async (sig: string) => {
+      for (let i = 0; i < 25; i++) {
+        const res = await connection.getSignatureStatuses([sig], { searchTransactionHistory: true });
+        const st = res?.value?.[0];
+        if (st?.err) throw new Error(`Transaction failed: ${JSON.stringify(st.err)}`);
+        if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return;
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      throw new Error(`Transaction timed out waiting for confirmation (${sig}).`);
+    },
+    [connection]
+  );
+
+  const signAndSend = useCallback(
+    async (tx: web3.Transaction): Promise<string> => {
+      if (extPubkey && typeof window !== "undefined") {
+        const provider = (window as any).solana || (window as any).solflare;
+        if (!provider) throw new Error("Browser wallet disconnected.");
+        const signed = await provider.signTransaction(tx);
+        const sig = await connection.sendRawTransaction(signed.serialize());
+        await confirmByPolling(sig);
+        return sig;
+      }
+      if (!burner) throw new Error("Practice wallet not ready.");
+      tx.sign(burner);
+      const sig = await connection.sendRawTransaction(tx.serialize());
+      await confirmByPolling(sig);
+      return sig;
+    },
+    [burner, confirmByPolling, connection, extPubkey]
+  );
+
+  const handleConnectWallet = async () => {
+    try {
+      const provider = (window as any).solana || (window as any).solflare;
+      if (!provider) {
+        setWalletMsg("No Phantom/Solflare wallet found. Using your built-in practice wallet.");
+        return;
+      }
+      const resp = await provider.connect();
+      setExtPubkey(new web3.PublicKey(resp.publicKey.toString()));
+      setWalletMsg("Connected external Devnet wallet.");
+    } catch (e: any) {
+      setWalletMsg(e?.message || "Wallet connect cancelled.");
+    }
+  };
+
+  // Clock ticker
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // ================= FAST DEMO STATE =================
+  const [demoSide, setDemoSide] = useState<0 | 1>(0);
+  const [demoSizeSol, setDemoSizeSol] = useState("0.01");
+  const [demoMarket, setDemoMarket] = useState<MarketState | null>(null);
+  const [demoTicks, setDemoTicks] = useState<TickPoint[]>([]);
+  const [demoTxs, setDemoTxs] = useState<TxLinkItem[]>([]);
+  const [demoJoined, setDemoJoined] = useState(false);
+  const [demoClaimed, setDemoClaimed] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoMsg, setDemoMsg] = useState("");
+  const [skipDemoTicks, setSkipDemoTicks] = useState(false);
+  const demoTickLock = useRef(false);
+
+  const parsedDemoSize = Math.min(0.05, Math.max(0.001, Number(demoSizeSol) || 0.01));
+  const dripPreviewSol = ((demoSide === 1 ? parsedDemoSize * 3 : parsedDemoSize) + 0.0022).toFixed(4);
+
+  const handleDrip = async () => {
+    if (!activePubkey) return;
+    setDripBusy(true);
+    setWalletMsg("");
+    try {
+      const sizeLamports = Math.round(parsedDemoSize * 1e9);
+      const data = await fetchJson("/api/drip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pubkey: activePubkey.toBase58(),
+          side: demoSide,
+          sizeLamports,
+        }),
+      });
+      if (data.tx) setDripTx(data.tx);
+      setWalletMsg(data.message || "Practice wallet funded!");
+      await refreshBalance();
+    } catch (e: any) {
+      if (e?.data?.lowFaucet) setFaucetLow(true);
+      setWalletMsg(e?.message || "Top-up failed.");
+    } finally {
+      setDripBusy(false);
+    }
+  };
+
+  const handleNewPracticeWallet = () => {
+    const kp = resetBurner();
+    setExtPubkey(null);
+    setBurner(kp);
+    setWalletBal(0);
+    setDripTx(null);
+    setWalletMsg("Generated a fresh 0.0000 SOL practice wallet.");
+  };
+
+  const handleCopyAddress = async () => {
+    if (!activePubkey) return;
+    try {
+      await navigator.clipboard.writeText(activePubkey.toBase58());
+      setCopiedAddr(true);
+      setTimeout(() => setCopiedAddr(false), 2000);
+    } catch {}
+  };
+
+  const pushDemoPoint = (m: MarketState) => {
+    if (!m.hasSample) return;
+    const priceUsd = Number(m.lastPrice) / 1e8;
+    const swing = Number(m.isSettled ? m.rv : m.runningRv);
+    setDemoTicks((prev) => {
+      if (prev.length > 0 && prev[prev.length - 1].t === m.lastPublishTime) return prev;
+      return [...prev, { t: m.lastPublishTime, priceUsd, swing }];
+    });
+  };
+
+  const handleStartDemo = async () => {
+    if (!activePubkey) return;
+    const sizeNum = Number(demoSizeSol);
+    if (!Number.isFinite(sizeNum) || sizeNum <= 0 || sizeNum > 0.05) {
+      setDemoMsg("Pick a size between 0.001 and 0.05 SOL.");
+      return;
+    }
+    const sizeLamports = BigInt(Math.round(sizeNum * 1e9));
+    const needed = demoSide === 0 ? sizeLamports : sizeLamports * 3n;
+    if (BigInt(walletBal) < needed + 1_800_000n) {
+      setDemoMsg("Not enough practice SOL for this game. Click Top up first.");
+      return;
+    }
+
+    setDemoBusy(true);
+    setDemoMsg("Creating 90-second demo round on Devnet...");
+    setDemoTicks([]);
+    setDemoTxs([]);
+    setDemoJoined(false);
+    setDemoClaimed(false);
+
+    try {
+      const cData = await fetchJson("/api/demo/create", { method: "POST" });
+      const m: MarketState = cData.market;
+      setDemoMarket(m);
+      setDemoTxs([{ label: "Create Demo Round", sig: cData.tx }]);
+
+      setDemoMsg("Joining round from your practice wallet...");
+      const tx = await buildOpenPositionTx(
+        connection,
+        activePubkey,
+        new web3.PublicKey(m.marketPda),
+        demoSide,
+        sizeLamports
+      );
+      const joinSig = await signAndSend(tx);
+      setDemoTxs((prev) => [...prev, { label: `Join ${demoSide === 0 ? "Long Wild" : "Short Wild"}`, sig: joinSig }]);
+      setDemoJoined(true);
+      setDemoMsg("Joined! Waiting for the 90-second price feed to start...");
+      await refreshBalance();
+    } catch (e: any) {
+      setDemoMsg(e?.message || "Could not start demo round.");
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!demoMarket || demoMarket.isSettled || skipDemoTicks) return;
+    const id = setInterval(async () => {
+      if (demoTickLock.current || skipDemoTicks) return;
+      const now = Math.floor(Date.now() / 1000);
+      if (now < demoMarket.epochStart || now >= demoMarket.epochEnd) return;
+      demoTickLock.current = true;
+      try {
+        const d = await fetchJson("/api/demo/tick", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ marketPda: demoMarket.marketPda }),
+        });
+        if (d.market) {
+          setDemoMarket(d.market);
+          pushDemoPoint(d.market);
+        }
+        if (d.tx) {
+          setDemoTxs((prev) => [...prev, { label: `Tick #${d.market?.sampleCount ?? ""}`, sig: d.tx }]);
+        }
+      } catch {} finally {
+        demoTickLock.current = false;
+      }
+    }, 5500);
+    return () => clearInterval(id);
+  }, [demoMarket, skipDemoTicks]);
+
+  const handleSettleDemo = async () => {
+    if (!demoMarket) return;
+    setDemoBusy(true);
+    setDemoMsg("Settling demo round...");
+    try {
+      const d = await fetchJson("/api/demo/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ marketPda: demoMarket.marketPda }),
+      });
+      setDemoMarket(d.market);
+      if (d.tx) setDemoTxs((prev) => [...prev, { label: "Settle Demo", sig: d.tx }]);
+      setDemoMsg(
+        d.market.isVoid
+          ? "Game cancelled, everyone got their money back."
+          : "Round settled! Click Claim to collect your payout."
+      );
+    } catch (e: any) {
+      setDemoMsg(e?.message || "Settle failed.");
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleClaimDemo = async () => {
+    if (!demoMarket || !activePubkey) return;
+    setDemoBusy(true);
+    setDemoMsg("Claiming payout...");
+    try {
+      const tx = await buildClaimTx(connection, activePubkey, new web3.PublicKey(demoMarket.marketPda));
+      const sig = await signAndSend(tx);
+      setDemoClaimed(true);
+      setDemoTxs((prev) => [...prev, { label: "Claim Payout", sig }]);
+      setDemoMsg("Payout claimed to your practice wallet!");
+      await refreshBalance();
+    } catch (e: any) {
+      setDemoMsg(e?.message || "Claim failed.");
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  // ================= REAL MODE STATE =================
+  const [realMarket, setRealMarket] = useState<MarketState | null>(null);
+  const [pastReal, setPastReal] = useState<MarketState[]>([]);
+  const [evidenceEpoch1, setEvidenceEpoch1] = useState<any>(null);
+  const [realSizeSol, setRealSizeSol] = useState("0.01");
+  const [realJoined, setRealJoined] = useState(false);
+  const [realClaimed, setRealClaimed] = useState(false);
+  const [realTxs, setRealTxs] = useState<TxLinkItem[]>([]);
+  const [realMsg, setRealMsg] = useState("");
+  const [realBusy, setRealBusy] = useState(false);
+  const [realError, setRealError] = useState("");
+  const [priceDiffersFromMarket, setPriceDiffersFromMarket] = useState(false);
+  const [pythPriceQuote, setPythPriceQuote] = useState<number | null>(null);
+  const [marketPriceQuote, setMarketPriceQuote] = useState<number | null>(null);
+  const [createBlockedReason, setCreateBlockedReason] = useState<string | null>(null);
+  const realCrankLock = useRef(false);
+
+  const loadRealStatus = useCallback(async () => {
+    try {
+      const d = await fetchJson("/api/real/status");
+      setRealError("");
+      setRealMarket(d.current);
+      setPastReal(d.past || []);
+      setEvidenceEpoch1(d.evidenceEpoch1 || null);
+      if (typeof d.faucetLow === "boolean") setFaucetLow(d.faucetLow);
+      setPriceDiffersFromMarket(Boolean(d.priceDiffersFromMarket));
+      setPythPriceQuote(d.pythPriceUsd ?? null);
+      setMarketPriceQuote(d.marketPriceUsd ?? null);
+      setCreateBlockedReason(d.createBlockedReason ?? null);
+      if (d.createTx) {
+        setRealTxs((prev) =>
+          prev.some((x) => x.sig === d.createTx) ? prev : [...prev, { label: "Create Real Epoch", sig: d.createTx }]
+        );
+      }
+    } catch (e: any) {
+      setRealError(e?.message || "Could not load live Pyth round.");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRealStatus();
+  }, [loadRealStatus]);
+
+  useEffect(() => {
+    if (!realMarket || !activePubkey) return;
+    const posPda = getPositionPda(new web3.PublicKey(realMarket.marketPda), activePubkey);
+    connection
+      .getAccountInfo(posPda, "confirmed")
+      .then((info) => {
+        setRealJoined(Boolean(info));
+      })
+      .catch(() => {});
+  }, [realMarket?.marketPda, activePubkey, connection]);
+
+  useEffect(() => {
+    if (!realMarket || realMarket.isSettled) return;
+    const id = setInterval(async () => {
+      if (realCrankLock.current) return;
+      realCrankLock.current = true;
+      try {
+        const d = await fetchJson("/api/real/crank", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ marketPda: realMarket.marketPda }),
+        });
+        if (d.market) {
+          setRealMarket((prev) => (prev ? { ...prev, ...d.market } : d.market));
+        }
+        if (d.tx) {
+          setRealTxs((prev) => [
+            ...prev,
+            { label: d.settled ? "Settle Real Epoch" : `Pyth Sample #${d.market?.sampleCount ?? ""}`, sig: d.tx },
+          ]);
+        }
+        if (d.settled) {
+          await loadRealStatus();
+        }
+      } catch {} finally {
+        realCrankLock.current = false;
+      }
+    }, 20000);
+    return () => clearInterval(id);
+  }, [realMarket, loadRealStatus]);
+
+  const handleJoinReal = async (side: 0 | 1) => {
+    if (!realMarket || !activePubkey) return;
+    const sizeNum = Number(realSizeSol);
+    if (!Number.isFinite(sizeNum) || sizeNum <= 0 || sizeNum > 0.05) {
+      setRealMsg("Pick a size between 0.001 and 0.05 SOL.");
+      return;
+    }
+    const sizeLamports = BigInt(Math.round(sizeNum * 1e9));
+    setRealBusy(true);
+    setRealMsg(`Joining ${side === 0 ? "Long Wild" : "Short Wild"} on Pyth epoch...`);
+    try {
+      const tx = await buildOpenPositionTx(
+        connection,
+        activePubkey,
+        new web3.PublicKey(realMarket.marketPda),
+        side,
+        sizeLamports
+      );
+      const sig = await signAndSend(tx);
+      setRealJoined(true);
+      setRealTxs((prev) => [...prev, { label: `Join Real ${side === 0 ? "Long" : "Short"}`, sig }]);
+      setRealMsg("Joined! Keep this tab open for about 12 minutes while Pyth samples land.");
+      await refreshBalance();
+    } catch (e: any) {
+      setRealMsg(e?.message || "Join failed.");
+    } finally {
+      setRealBusy(false);
+    }
+  };
+
+  const handleClaimReal = async () => {
+    if (!realMarket || !activePubkey) return;
+    setRealBusy(true);
+    setRealMsg("Claiming payout from Real Epoch...");
+    try {
+      const tx = await buildClaimTx(connection, activePubkey, new web3.PublicKey(realMarket.marketPda));
+      const sig = await signAndSend(tx);
+      setRealClaimed(true);
+      setRealTxs((prev) => [...prev, { label: "Claim Real Payout", sig }]);
+      setRealMsg("Real Epoch payout claimed!");
+      await refreshBalance();
+    } catch (e: any) {
+      setRealMsg(e?.message || "Claim failed.");
+    } finally {
+      setRealBusy(false);
+    }
+  };
+
+  const demoCanSettle =
+    demoMarket && !demoMarket.isSettled && nowSec >= demoMarket.epochEnd + demoMarket.maxAgeSec;
+  const demoCountdown = demoMarket
+    ? nowSec < demoMarket.epochStart
+      ? `Starts in ${fmtSec(demoMarket.epochStart - nowSec)}`
+      : nowSec < demoMarket.epochEnd
+        ? `Window: ${fmtSec(demoMarket.epochEnd - nowSec)} left`
+        : !demoMarket.isSettled && nowSec < demoMarket.epochEnd + demoMarket.maxAgeSec
+          ? `Grace: ${fmtSec(demoMarket.epochEnd + demoMarket.maxAgeSec - nowSec)}`
+          : demoMarket.isSettled
+            ? "Settled"
+            : "Ready to settle"
+    : "Ready";
+
+  const demoRvNum = demoMarket ? Number(demoMarket.isSettled ? demoMarket.rv : demoMarket.runningRv) : 0;
+  const demoLineNum = demoMarket ? Number(demoMarket.strikeK) : 956243;
+  const demoWinnerText =
+    demoMarket && demoMarket.isSettled
+      ? demoMarket.isVoid
+        ? "Game cancelled, everyone got their money back."
+        : demoRvNum > demoLineNum
+          ? "Long Wild won (swings beat the line)."
+          : "Short Wild won (SOL stayed calmer than the line)."
+      : "";
+
+  const badge = healthBadge(realMarket?.health);
+  const realCountdown = realMarket
+    ? nowSec < realMarket.epochStart
+      ? `Join open: ${fmtSec(realMarket.epochStart - nowSec)}`
+      : nowSec < realMarket.epochEnd
+        ? `Window: ${fmtSec(realMarket.epochEnd - nowSec)} left`
+        : !realMarket.isSettled && nowSec < realMarket.epochEnd + realMarket.maxAgeSec
+          ? `Grace: ${fmtSec(realMarket.epochEnd + realMarket.maxAgeSec - nowSec)}`
+          : realMarket.isSettled
+            ? "Settled"
+            : "Settling soon"
+    : "Loading";
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#fafafa", paddingBottom: 80 }}>
+      {/* App Header */}
+      <header style={{ background: "var(--color-paper)", borderBottom: "1px solid var(--color-ink)", padding: "14px 24px" }}>
+        <div
+          className="shell"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <BrandMark />
+            <Link href="/" className="nav-link" style={{ fontSize: 15 }}>
+              &larr; Overview
+            </Link>
+            <span className="pill pill-lavender">Devnet Only</span>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div
+              className="tnum"
+              style={{
+                border: "1px solid var(--color-ink)",
+                borderRadius: 10,
+                padding: "7px 12px",
+                background: "#fafafa",
+                fontSize: 14,
+                fontWeight: 500,
+              }}
+            >
+              {activePubkey ? (
+                <>
+                  {extPubkey ? "Wallet" : "Practice Wallet"}:{" "}
+                  <a
+                    href={explorerAddress(activePubkey.toBase58())}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ textDecoration: "underline" }}
+                  >
+                    {activePubkey.toBase58().slice(0, 4)}...{activePubkey.toBase58().slice(-4)}
+                  </a>{" "}
+                  · <strong>{lamportsToSol(walletBal)} SOL</strong>
+                </>
+              ) : (
+                "Initializing wallet..."
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="key-btn key-btn-mint press"
+              onClick={handleDrip}
+              disabled={dripBusy || !activePubkey}
+            >
+              {dripBusy ? "Sending..." : `Top up ${dripPreviewSol} SOL`}
+            </button>
+
+            <button type="button" className="key-btn press" onClick={handleNewPracticeWallet} disabled={dripBusy || demoBusy || realBusy}>
+              New Wallet
+            </button>
+
+            <button type="button" className="key-btn press" onClick={handleConnectWallet}>
+              {extPubkey ? "Wallet Connected" : "Connect Phantom"}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="shell" style={{ padding: "28px 24px 0" }}>
+        {faucetLow && activePubkey && (
+          <div
+            className="notice-box"
+            style={{
+              background: "var(--color-butter)",
+              marginBottom: 16,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 10,
+            }}
+          >
+            <div>
+              <strong>Practice faucet is low.</strong> Use{" "}
+              <a href="https://faucet.solana.com" target="_blank" rel="noreferrer" style={{ textDecoration: "underline", fontWeight: 600 }}>
+                faucet.solana.com
+              </a>{" "}
+              to fund your practice wallet: <code>{activePubkey.toBase58()}</code>
+            </div>
+            <button type="button" className="key-btn press" onClick={handleCopyAddress} style={{ padding: "6px 12px 8px", fontSize: 14 }}>
+              {copiedAddr ? "Copied!" : "Copy Address"}
+            </button>
+          </div>
+        )}
+
+        {(walletMsg || dripTx) && (
+          <div
+            className="notice-box"
+            style={{
+              background: "var(--color-sky)",
+              marginBottom: 20,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 10,
+            }}
+          >
+            <span>{walletMsg}</span>
+            {dripTx && (
+              <a href={explorerTx(dripTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline", fontWeight: 500 }}>
+                View top-up tx &rarr;
+              </a>
+            )}
+          </div>
+        )}
+
+        <div className="console-grid">
+          {/* LEFT: 90s FAST DEMO */}
+          <section className="paper-card" style={{ display: "grid", gap: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <span className="pill pill-butter" style={{ marginBottom: 10 }}>
+                  DEMO FEED (simulated prices, program rules are real)
+                </span>
+                <h1 className="t-card" style={{ fontSize: 28 }}>90-Second Fast Demo</h1>
+              </div>
+              <span className="pill pill-lavender tnum">{demoCountdown}</span>
+            </div>
+
+            <div className="side-grid">
+              <button
+                type="button"
+                className={`side-card press ${demoSide === 0 ? "active-long" : ""}`}
+                onClick={() => setDemoSide(0)}
+                disabled={demoBusy}
+              >
+                <div style={{ fontWeight: 600, fontSize: 17 }}>Long Wild</div>
+                <div style={{ fontSize: 14, color: "#444", marginTop: 4 }}>
+                  Win if swings beat the line. Posts 1&times; stake.
+                </div>
+              </button>
+              <button
+                type="button"
+                className={`side-card press ${demoSide === 1 ? "active-short" : ""}`}
+                onClick={() => setDemoSide(1)}
+                disabled={demoBusy}
+              >
+                <div style={{ fontWeight: 600, fontSize: 17 }}>Short Wild</div>
+                <div style={{ fontSize: 14, color: "#444", marginTop: 4 }}>
+                  Win if SOL stays calmer. Posts 3&times; stake.
+                </div>
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "end" }}>
+              <label style={{ display: "grid", gap: 6 }}>
+                <span className="t-meta">Size (SOL, max 0.05)</span>
+                <input
+                  className="field-input"
+                  type="number"
+                  step="0.01"
+                  min="0.001"
+                  max="0.05"
+                  value={demoSizeSol}
+                  onChange={(e) => setDemoSizeSol(e.target.value)}
+                  disabled={demoBusy}
+                />
+              </label>
+
+              <button
+                type="button"
+                className="key-btn key-btn-ink press"
+                onClick={handleStartDemo}
+                disabled={demoBusy || !activePubkey}
+                style={{ height: 46 }}
+              >
+                {demoBusy ? "Working..." : "Start Demo Game"}
+              </button>
+            </div>
+
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, color: "#444" }}>
+              <input
+                type="checkbox"
+                checked={skipDemoTicks}
+                onChange={(e) => setSkipDemoTicks(e.target.checked)}
+                disabled={demoBusy}
+              />
+              <span>Skip demo ticks (test void refund)</span>
+            </label>
+
+            <MiniPriceChart points={demoTicks} />
+
+            <div className="stat-grid">
+              <div className="stat-tile">
+                <div className="stat-label">Swing Score</div>
+                <div className="stat-val">
+                  {swingScore(demoMarket ? (demoMarket.isSettled ? demoMarket.rv : demoMarket.runningRv) : "0")}
+                </div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Line (Target)</div>
+                <div className="stat-val">956,243</div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Samples</div>
+                <div className="stat-val">{demoMarket ? `${demoMarket.sampleCount} (N=${demoMarket.returnsCount})` : "0"}</div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Latest Price</div>
+                <div className="stat-val">{demoMarket?.hasSample ? fmtPrice(demoMarket.lastPrice) : "$—"}</div>
+              </div>
+            </div>
+
+            {demoMarket && (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="key-btn key-btn-butter press"
+                  onClick={handleSettleDemo}
+                  disabled={!demoCanSettle || demoBusy}
+                >
+                  Settle Round
+                </button>
+                <button
+                  type="button"
+                  className="key-btn key-btn-mint press"
+                  onClick={handleClaimDemo}
+                  disabled={!demoMarket.isSettled || !demoJoined || demoClaimed || demoBusy}
+                >
+                  {demoClaimed ? "Claimed" : "Claim Payout"}
+                </button>
+                <a
+                  href={explorerAddress(demoMarket.marketPda)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="key-btn press"
+                >
+                  Market Account
+                </a>
+              </div>
+            )}
+
+            {(demoMsg || demoWinnerText) && (
+              <div className="notice-box" style={{ background: demoMarket?.isVoid ? "var(--color-blush)" : demoMarket?.isSettled ? "var(--color-mint)" : "#fafafa" }}>
+                {demoWinnerText ? <strong>{demoWinnerText} </strong> : null}
+                <span>{demoMsg !== demoWinnerText ? demoMsg : ""}</span>
+              </div>
+            )}
+
+            {demoTxs.length > 0 && (
+              <div style={{ display: "grid", gap: 6 }}>
+                <div className="t-meta">Demo Transaction Log</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {demoTxs.map((t, i) => (
+                    <a
+                      key={`${t.sig}-${i}`}
+                      href={explorerTx(t.sig)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="pill pill-sky"
+                      style={{ textTransform: "none", fontWeight: 500 }}
+                    >
+                      {t.label} &nearr;
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* RIGHT: 10m REAL MODE */}
+          <section className="paper-card" style={{ display: "grid", gap: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <span className="pill pill-mint" style={{ marginBottom: 10 }}>
+                  {priceDiffersFromMarket
+                    ? "Pyth devnet sponsored feed (may differ from market)"
+                    : "LIVE PYTH FEED (10-minute epoch)"}
+                </span>
+                <h2 className="t-card" style={{ fontSize: 28 }}>Real Mode — Pyth SOL/USD</h2>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <span className={`pill ${badge.cls}`}>{badge.label}</span>
+                <span className="pill pill-lavender tnum">{realCountdown}</span>
+              </div>
+            </div>
+
+            {realError ? (
+              <div
+                className="notice-box"
+                style={{ background: "var(--color-peach)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}
+              >
+                <span>{realError}</span>
+                <button type="button" className="key-btn press" onClick={loadRealStatus}>
+                  Retry
+                </button>
+              </div>
+            ) : !realMarket ? (
+              <div className="notice-box" style={{ background: "#fafafa" }}>
+                Loading Pyth epoch from Solana Devnet...
+              </div>
+            ) : (
+              <>
+                {realMarket.reason && (
+                  <div
+                    className="notice-box"
+                    style={{
+                      background:
+                        realMarket.health === "void-bound" || realMarket.health === "void"
+                          ? "var(--color-blush)"
+                          : realMarket.health === "running-at-risk"
+                            ? "var(--color-butter)"
+                            : "#fafafa",
+                      fontSize: 14,
+                    }}
+                  >
+                    <strong>Status:</strong> {realMarket.reason}
+                    {createBlockedReason ? ` (${createBlockedReason})` : ""}
+                  </div>
+                )}
+
+                <div className="stat-grid">
+                  <div className="stat-tile">
+                    <div className="stat-label">Swing Score</div>
+                    <div className="stat-val">{swingScore(realMarket.isSettled ? realMarket.rv : realMarket.runningRv)}</div>
+                  </div>
+                  <div className="stat-tile">
+                    <div className="stat-label">Line (Target)</div>
+                    <div className="stat-val">956,243</div>
+                  </div>
+                  <div className="stat-tile">
+                    <div className="stat-label">Samples</div>
+                    <div className="stat-val">{realMarket.sampleCount} (N={realMarket.returnsCount})</div>
+                  </div>
+                  <div className="stat-tile">
+                    <div className="stat-label">Latest Pyth</div>
+                    <div className="stat-val">
+                      {realMarket.hasSample
+                        ? fmtPrice(realMarket.lastPrice)
+                        : pythPriceQuote
+                          ? `$${pythPriceQuote.toFixed(2)}`
+                          : "$—"}
+                    </div>
+                  </div>
+                </div>
+
+                {pythPriceQuote && marketPriceQuote && (
+                  <div style={{ fontSize: 13, color: "#555" }} className="tnum">
+                    Pyth Devnet: ${pythPriceQuote.toFixed(2)} · Public Market: ${marketPriceQuote.toFixed(2)}
+                  </div>
+                )}
+
+                <div style={{ display: "grid", gap: 10 }}>
+                  <label style={{ display: "grid", gap: 6 }}>
+                    <span className="t-meta">Real Epoch Bet Size (SOL, max 0.05)</span>
+                    <input
+                      className="field-input"
+                      type="number"
+                      step="0.01"
+                      min="0.001"
+                      max="0.05"
+                      value={realSizeSol}
+                      onChange={(e) => setRealSizeSol(e.target.value)}
+                      disabled={realBusy}
+                    />
+                  </label>
+
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="key-btn key-btn-mint press"
+                      onClick={() => handleJoinReal(0)}
+                      disabled={realBusy || realJoined || realMarket.health !== "upcoming"}
+                    >
+                      Join Long Wild
+                    </button>
+                    <button
+                      type="button"
+                      className="key-btn key-btn-butter press"
+                      onClick={() => handleJoinReal(1)}
+                      disabled={realBusy || realJoined || realMarket.health !== "upcoming"}
+                    >
+                      Join Short Wild
+                    </button>
+                    <button
+                      type="button"
+                      className="key-btn key-btn-ink press"
+                      onClick={handleClaimReal}
+                      disabled={!realMarket.isSettled || !realJoined || realClaimed || realBusy}
+                    >
+                      {realClaimed ? "Claimed" : "Claim Real Payout"}
+                    </button>
+                    <a
+                      href={explorerAddress(realMarket.marketPda)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="key-btn press"
+                    >
+                      Epoch Account
+                    </a>
+                  </div>
+                </div>
+
+                <div className="notice-box" style={{ background: "#fafafa", fontSize: 14 }}>
+                  Real mode needs this tab open for about 12 minutes. If it closes, the game is cancelled and everyone is refunded.
+                </div>
+
+                {realMsg && (
+                  <div className="notice-box" style={{ background: "var(--color-sky)" }}>
+                    {realMsg}
+                  </div>
+                )}
+
+                {realTxs.length > 0 && (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <div className="t-meta">Real Epoch Transaction Log</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      {realTxs.map((t, i) => (
+                        <a
+                          key={`${t.sig}-${i}`}
+                          href={explorerTx(t.sig)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="pill pill-mint"
+                          style={{ textTransform: "none", fontWeight: 500 }}
+                        >
+                          {t.label} &nearr;
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Past Real Epochs */}
+            <div style={{ borderTop: "1px solid var(--color-ink)", paddingTop: 18, display: "grid", gap: 10 }}>
+              <div className="t-meta">Past Real Epochs</div>
+              {evidenceEpoch1 && (
+                <div style={{ border: "1px solid var(--color-ink)", borderRadius: 12, padding: 12, background: "#fafafa", fontSize: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                    <strong>evidence/real_epoch_1 (19 samples · RV 1,536,400)</strong>
+                    <span className="pill pill-mint">Long Won</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                    <a href={explorerAddress(evidenceEpoch1.marketPda)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                      Market
+                    </a>
+                    <a href={explorerTx(evidenceEpoch1.settleTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                      Settle Tx
+                    </a>
+                    <a href={explorerTx(evidenceEpoch1.claimLongTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                      Long Claim Tx
+                    </a>
+                    <a href={explorerTx(evidenceEpoch1.claimShortTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                      Short Claim Tx
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {pastReal.slice(0, 3).map((m) => (
+                <div
+                  key={m.marketPda}
+                  style={{
+                    border: "1px solid #ddd",
+                    borderRadius: 12,
+                    padding: 10,
+                    fontSize: 13,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
+                >
+                  <span className="tnum">
+                    ID {m.marketId} · {m.sampleCount} samples · {m.isVoid ? "VOID (Refunded)" : `RV ${swingScore(m.rv)}`}
+                  </span>
+                  <a href={explorerAddress(m.marketPda)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                    Explorer &nearr;
+                  </a>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
