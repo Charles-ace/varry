@@ -83,6 +83,16 @@ const RUNS = [
       { label: "T8 Settle Tx", href: "https://explorer.solana.com/tx/4RVzpXGRe1QaDd1CSGgMbm65AkKn9Jq3pBv9dF7fp41Brrqh3pnwo1wZaoafkvx7FF641BGaSHwfMLyN9uhXq4Kk?cluster=devnet" },
     ],
   },
+  {
+    name: "Phase 2J — Final Tick Reliability & 4x3 Concurrency (n_min = 6)",
+    detail: "10/10 sequential (140/140 = 100% ticks landed, 0 voids), 4/4 concurrent (41/41 = 100% ticks landed), 4x3 concurrency (12/12 settled, 0 voids, 9-10 samples/game), plus fresh-wallet Long & Short user runs.",
+    links: [
+      { label: "Long Market", href: "https://explorer.solana.com/address/5QsNi9c937YpEdV5R7HRaVZTpiGgNh3yiJELxZLJuStx?cluster=devnet" },
+      { label: "Long Claim", href: "https://explorer.solana.com/tx/4hEq6msd1iupUMVhPPYgGVwAgQezaM5ssJm3ta3Vo1HTTX16ug2auRDvXUtATEKMBJMqfMvkWRXsWZCJoum8HoTv?cluster=devnet" },
+      { label: "Short Market", href: "https://explorer.solana.com/address/8GnehPk97WreuD9jJd9D1H9VS64BxxvL674Qc3upxWLg?cluster=devnet" },
+      { label: "Short Claim", href: "https://explorer.solana.com/tx/4QnRmNY7psQrZ3pNjqRHkoGvfvNFsQ3rzH2tU5EDKjAmDpTi2zp1zaN6h6gJVoAM8H4S6vw6bh2aUmjDSWmAcZ2A?cluster=devnet" },
+    ],
+  },
 ];
 
 export default function EvidencePage() {

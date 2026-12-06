@@ -84,7 +84,7 @@ export async function POST() {
         epochStart,
         epochEnd,
         strikeK: DEMO_STRIKE_K,
-        nMin: 8,
+        nMin: 6,
         isDemo: true,
         maxAgeSec: 12,
         maxGapSec: 25,
