@@ -46,12 +46,30 @@ export function getAdminKeypair(): web3.Keypair {
   return web3.Keypair.fromSecretKey(Uint8Array.from(arr));
 }
 
+export const PUBLIC_DEVNET_RPC = "https://api.devnet.solana.com";
+
 export function getRpcUrl(): string {
-  return process.env.RPC_URL || "https://api.devnet.solana.com";
+  return process.env.RPC_URL || PUBLIC_DEVNET_RPC;
+}
+
+export async function rpcFetchWithFallback(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  const primaryUrl = getRpcUrl();
+  const res = await fetch(input, init);
+  if (res.status === 429 && primaryUrl !== PUBLIC_DEVNET_RPC) {
+    console.warn("Primary RPC_URL returned 429; falling back to public devnet RPC.");
+    return fetch(PUBLIC_DEVNET_RPC, init);
+  }
+  return res;
 }
 
 export function getServerContext() {
-  const connection = new web3.Connection(getRpcUrl(), "confirmed");
+  const connection = new web3.Connection(getRpcUrl(), {
+    commitment: "confirmed",
+    fetch: rpcFetchWithFallback,
+  });
   const admin = getAdminKeypair();
   return { connection, admin };
 }
@@ -383,23 +401,49 @@ export function buildSettleIx(params: {
   });
 }
 
+async function confirmByHttpPolling(connection: web3.Connection, sig: string): Promise<void> {
+  for (let i = 0; i < 35; i++) {
+    const res = await connection.getSignatureStatuses([sig], { searchTransactionHistory: true });
+    const st = res?.value?.[0];
+    if (st?.err) throw new Error(`Transaction failed: ${JSON.stringify(st.err)}`);
+    if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  throw new Error(`Signature ${sig} timed out waiting for confirmation`);
+}
+
 export async function sendAdminInstructions(
   connection: web3.Connection,
   admin: web3.Keypair,
   instructions: web3.TransactionInstruction[]
 ): Promise<string> {
   return spacedSend(async () => {
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
-    const tx = new web3.Transaction({
-      feePayer: admin.publicKey,
-      blockhash,
-      lastValidBlockHeight,
-    });
-    for (const ix of instructions) tx.add(ix);
-    tx.sign(admin);
-    const sig = await connection.sendRawTransaction(tx.serialize());
-    await connection.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
-    return sig;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+        const tx = new web3.Transaction({
+          feePayer: admin.publicKey,
+          blockhash,
+          lastValidBlockHeight,
+        });
+        for (const ix of instructions) tx.add(ix);
+        tx.sign(admin);
+        const sig = await connection.sendRawTransaction(tx.serialize());
+        await confirmByHttpPolling(connection, sig);
+        return sig;
+      } catch (err: any) {
+        lastErr = err;
+        const msg = String(err?.message || err || "");
+        const retryable =
+          msg.includes("Blockhash not found") ||
+          msg.includes("429") ||
+          msg.includes("Too Many Requests");
+        if (!retryable || attempt >= 2) throw err;
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      }
+    }
+    throw lastErr;
   });
 }
 

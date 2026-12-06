@@ -21,7 +21,7 @@ solana program set-upgrade-authority C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQf
   --url devnet
 ```
 
-## 3. Verify Immutability
+## 3. Verify Immutability & Bytecode Hash
 ```bash
 solana program show C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi --url devnet
 ```
@@ -31,6 +31,13 @@ Program Id: C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
 Authority: none
 ```
+
+Dump the deployed program and compare its SHA-256 hash against the repo build (`target/deploy/varry.so`):
+```bash
+solana program dump C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi deployed.so --url devnet
+sha256sum deployed.so target/deploy/varry.so
+```
+Expected: both SHA-256 digests match identically.
 
 ## 4. Update `/evidence` Page After Freeze
 In `app/src/app/evidence/page.tsx`, update:

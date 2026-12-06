@@ -139,8 +139,9 @@ export default function LandingPage() {
                 </span>
                 <h2 className="t-h2">Fixed collateral upfront. Zero-sum settlement at the end.</h2>
                 <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
-                  Every round compares the measured swing score against the line (<strong>956,243 ppm²</strong>,
-                  capped at <strong>4× = 3,824,972 ppm²</strong>). No margin calls, no liquidations.
+                  Every round compares the measured swing score against a line set per round &mdash;{" "}
+                  <strong>1,471,782 ppm&sup2;</strong> in 90-second Demo Mode and{" "}
+                  <strong>956,243 ppm&sup2;</strong> in 10-minute Real Mode (each capped at 4&times;). No margin calls, no liquidations.
                 </p>
               </div>
             </Reveal>
@@ -309,7 +310,7 @@ export default function LandingPage() {
             >
               <h2 className="t-h2">Try a 90-second round right now.</h2>
               <p className="t-lead" style={{ maxWidth: 560 }}>
-                Generate a practice wallet, top up Devnet SOL for a round, and watch the on-chain swing meter live.
+                About 2 minutes, mostly the 90-second game &mdash; auto-funded practice wallet, live on-chain swing meter.
               </p>
               <Link href="/app" className="key-btn key-btn-lg key-btn-ink press">
                 Open Varry App

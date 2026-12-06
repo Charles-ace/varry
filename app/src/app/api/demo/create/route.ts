@@ -40,7 +40,7 @@ export async function POST() {
       nMin: 8,
       isDemo: true,
       maxAgeSec: 12,
-      maxGapSec: 12,
+      maxGapSec: 25,
     });
 
     const tx = await sendAdminInstructions(connection, admin, [ix]);

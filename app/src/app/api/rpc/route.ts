@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRpcUrl, spacedSend, withRetry429 } from "@/lib/solana";
+import { PUBLIC_DEVNET_RPC, getRpcUrl, spacedSend, withRetry429 } from "@/lib/solana";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,20 +25,27 @@ export async function POST(req: NextRequest) {
     }
 
     const rpcUrl = getRpcUrl();
-    const callRpc = async () => {
-      const res = await fetch(rpcUrl, {
+    const callEndpoint = async (url: string) => {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (res.status === 429) {
-        throw new Error("429 Too Many Requests");
-      }
+      if (res.status === 429) throw new Error("429 Too Many Requests");
       const data = await res.json();
-      if (data?.error?.code === 429) {
-        throw new Error("429 Too Many Requests");
-      }
+      if (data?.error?.code === 429) throw new Error("429 Too Many Requests");
       return data;
+    };
+
+    const callRpc = async () => {
+      try {
+        return await callEndpoint(rpcUrl);
+      } catch (err: any) {
+        if (rpcUrl !== PUBLIC_DEVNET_RPC && String(err?.message || "").includes("429")) {
+          return await callEndpoint(PUBLIC_DEVNET_RPC);
+        }
+        throw err;
+      }
     };
 
     const result = method === "sendTransaction" ? await spacedSend(callRpc) : await withRetry429(callRpc);

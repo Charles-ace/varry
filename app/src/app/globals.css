@@ -562,10 +562,15 @@ input:disabled {
 
 /* Scroll reveal & hero entrance (matches Cadence --ease-settle) */
 .reveal-item {
-  opacity: 0;
-  transform: translateY(22px);
+  opacity: 1;
+  transform: none;
   transition: opacity 650ms var(--ease-settle), transform 650ms var(--ease-settle);
   will-change: opacity, transform;
+}
+
+.reveal-item.reveal-pending {
+  opacity: 0;
+  transform: translateY(22px);
 }
 
 .reveal-item.reveal-visible {

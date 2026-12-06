@@ -7,13 +7,13 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 
 ---
 
-## Judge Path (About 3 to 4 Minutes)
+## Judge Path (About 2 Minutes, Mostly the 90-Second Game)
 
 1. Open **https://varry.vercel.app/app** — a throwaway Devnet practice wallet is automatically created and pre-funded in the background (`~3.4s` to `"Practice coins ready!"`; `New Wallet` resets it anytime).
 2. Keep the default **Long Wild** and **0.01 SOL** size (`0.05 SOL` max UI cap).
 3. Click **Start Demo Game** in the **90-Second Fast Demo** card and wait for the join tx (`~3–4s` to land inside the 20s lead window).
 4. Watch live ticks plot on the SVG chart as the **Swing Score** updates against the calibrated demo line (`1,471,782`).
-5. After the 90-second window + 12-second grace period, click **Settle Round**, then **Claim Payout**, and inspect every Devnet Explorer link in the **Demo Transaction Log** (or claim later from **My Games**). Total median end-to-end time on a 390px phone viewport is **about 3 to 4 minutes** (observed median `~243s`, most of it the 90-second game + 20s join window + 12s grace).
+5. After the 90-second window + 12-second grace period, click **Settle Round**, then **Claim Payout**, and inspect every Devnet Explorer link in the **Demo Transaction Log** (or claim later from **My Games**). Measured median duration across the 15-game soak test is **about 2 minutes, mostly the 90-second game** (`135.8s` median).
    *(Optional: check **Skip demo ticks (test void refund)** before starting a demo round to verify automatic VOID & full refund.)*
 
 ---
@@ -48,6 +48,7 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 - **Phase 2B Live Real Mode Epoch (`ID 1796516114`):** Market [`97sXmV15Hn3mMLkNcNn9BmEEqwLaEmF4FBmZvjfV7C4K`](https://explorer.solana.com/address/97sXmV15Hn3mMLkNcNn9BmEEqwLaEmF4FBmZvjfV7C4K?cluster=devnet) — 29 Pyth samples (`N=28`), `RV = 549,113` vs `K = 956,243`, [Settle Tx](https://explorer.solana.com/tx/5Sbkcp2yvg94F8uNZME9BC3noRUMFRCzGULMwtqKhyJiCPpgJGivyKFuLe6McygtjeQeCskhP1GFcPcdayRcKJKH?cluster=devnet)
 - **Phase 2B Void Demo Run (`Skip demo ticks`):** Market [`F1iZpSfUGb7SihZVHSZjiZyiAE7RgpHzpfQKEM5Sgbtf`](https://explorer.solana.com/address/F1iZpSfUGb7SihZVHSZjiZyiAE7RgpHzpfQKEM5Sgbtf?cluster=devnet) — 0 samples, [Settle Tx (VOID)](https://explorer.solana.com/tx/2dQKeuGQPAxUCLBda2nEpq3bfFZE3BoPdgqPhfYB3ekVYquNtdecEjvQiEeMq2ByNxYRL2zppKPyiZv1fZJmCfW5?cluster=devnet), [Claim Refund Tx](https://explorer.solana.com/tx/4nhU8CnKQb6JHpeuGsm2pct36uNjqKxGthGb2ByDbG4HWhSnST7zdUrA4amAhzzd9isn7apBm6m32f67zFcybAPH?cluster=devnet)
 - **Phase 2C Calibration & Gap Analysis:** [evidence/demo_calibration.md](evidence/demo_calibration.md) (`500` simulated games, `DEMO_STRIKE_K = 1,471,782`) · [evidence/real_epoch_gaps.md](evidence/real_epoch_gaps.md) (Run B cadence `21s–22s`)
+- **Phase 2E 15-Game Soak Test:** [evidence/soak_results.md](evidence/soak_results.md) (`15/15` games, `0` voids, median `135.8s`, Long Wild `5/15 = 33.3%`)
 - **Phase 2C Mobile (`390px`) Demo Run:** Market [`8nGKhs46tPvS7Sa4mLoFasVhNcQz8yuyEqxYTU8md972`](https://explorer.solana.com/address/8nGKhs46tPvS7Sa4mLoFasVhNcQz8yuyEqxYTU8md972?cluster=devnet) — 9 samples (`N=8`), `RV = 1,653,075` vs `K = 1,471,782`, [Settle Tx](https://explorer.solana.com/tx/4t8FEqPMkL2Z6JEdWsYv2EzCuBp91CdzBQXHfxJQwEWKtYT4XuFzvwBxeVVL1QC93gJqd8qfMXBXwkjAALvvgFrf?cluster=devnet), [Claim Tx](https://explorer.solana.com/tx/45wb1ZBnNqjQJixgZX6KSx9i7c8uAzMoFj5za9sV2J8bqsA6zfCo4HWhRnGSSoV3ZhoM1jCnojEg1qCQ2iHGzSDr?cluster=devnet)
 
 ---

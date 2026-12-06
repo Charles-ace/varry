@@ -44,6 +44,27 @@ const RUNS = [
       { label: "Claim Refund", href: "https://explorer.solana.com/tx/4nhU8CnKQb6JHpeuGsm2pct36uNjqKxGthGb2ByDbG4HWhSnST7zdUrA4amAhzzd9isn7apBm6m32f67zFcybAPH?cluster=devnet" },
     ],
   },
+  {
+    name: "Phase 2D — Games 1 to 3 (390px Mobile Back-to-Back)",
+    detail: "Game 1 VOID (13s gap on old 12s limit), Game 2 Long Wild won (RV 3,066,089 vs K 1,471,782), Game 3 Long Wild won (RV 1,843,219 vs K 1,471,782).",
+    links: [
+      { label: "Game 1 Market", href: "https://explorer.solana.com/address/2t3aNKGzrD7t4PviKNMZgPjDG6tX94zsTf3621LaemEa?cluster=devnet" },
+      { label: "Game 1 Settle", href: "https://explorer.solana.com/tx/2PWm1tMZ1m8XtVp72Jq4VF6N5T5kDFBBKoG8PYMAXSiZe7CUXBJcRT2bdrtZ4mtmMrRa9uoLWyoYyCSdyrHiABsJ?cluster=devnet" },
+      { label: "Game 2 Market", href: "https://explorer.solana.com/address/3pvN1x2s2AwUdDrA4HnC8LbRDxzg1kyWd8xMPVEv5toU?cluster=devnet" },
+      { label: "Game 2 Claim", href: "https://explorer.solana.com/tx/55e47LrxrqWfVqWVgnWEyaiP2tUeahceN9MPqtA4zo3gK17PfZqCdh8L6fysVXATzHdECN28PzX58oRKL2Dn5SuL?cluster=devnet" },
+      { label: "Game 3 Market", href: "https://explorer.solana.com/address/G1SuVgHxHovQsqxuk3q8egqmc6nU8QirfphPNCtMpqq?cluster=devnet" },
+      { label: "Game 3 Claim", href: "https://explorer.solana.com/tx/2VGW5whoa3DATmBefWvyaaNfyDFFYRYkJxknKpVU7rCD2XqZyWjwjCGYyj4h7VKRQx1L2GUyGoDR5KM8UrDsPn4v?cluster=devnet" },
+    ],
+  },
+  {
+    name: "Phase 2E — 15-Game Demo Soak Test (0 Voids)",
+    detail: "15/15 demo games settled & claimed with 0 voids (max_gap_sec = 25s), median 135.8s (create -> claim), Long Wild won 5/15 (33.3%).",
+    links: [
+      { label: "Soak Report (GitHub)", href: "https://github.com/Charles-ace/varry/blob/master/evidence/soak_results.md" },
+      { label: "Sample Game #1", href: "https://explorer.solana.com/address/HAchrSUZRNCwum5WNXGqkeqaEfZmftgMStxaesHSEMiQ?cluster=devnet" },
+      { label: "Sample Game #15", href: "https://explorer.solana.com/address/9GaXzZuVH17ye9cQPRfqG8jhnH7rWcih2dguHXhzJTJ5?cluster=devnet" },
+    ],
+  },
 ];
 
 export default function EvidencePage() {
