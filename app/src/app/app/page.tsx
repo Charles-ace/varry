@@ -90,6 +90,20 @@ async function fetchJson(url: string, init?: RequestInit): Promise<any> {
   return data;
 }
 
+function friendlyError(e: any, fallback: string): string {
+  const msg = String(e?.message || e || "");
+  if (
+    msg.includes("Failed to fetch") ||
+    msg.includes("NetworkError") ||
+    msg.includes("Load failed") ||
+    msg.includes("ERR_INTERNET_DISCONNECTED") ||
+    msg.includes("fetch failed")
+  ) {
+    return "Connection lost. Check your internet and try again.";
+  }
+  return msg || fallback;
+}
+
 function fmtPrice(raw: string): string {
   const n = Number(raw);
   if (!n) return "$—";
@@ -315,7 +329,7 @@ export default function AppConsolePage() {
   const dripPreviewSol = ((demoSide === 1 ? parsedDemoSize * 3 : parsedDemoSize) + 0.0022).toFixed(4);
 
   const handleDrip = async () => {
-    if (!activePubkey) return;
+    if (!activePubkey || dripBusy) return;
     setDripBusy(true);
     setWalletMsg("");
     try {
@@ -330,11 +344,14 @@ export default function AppConsolePage() {
         }),
       });
       if (data.tx) setDripTx(data.tx);
+      setFaucetLow(false);
+      setPrefundState("ready");
       setWalletMsg(data.message || "Practice wallet funded!");
       await refreshBalance();
     } catch (e: any) {
-      if (e?.data?.lowFaucet) setFaucetLow(true);
-      setWalletMsg(e?.message || "Top-up failed.");
+      if (e?.data?.lowFaucet || String(e?.message || "").includes("Rate limit")) setFaucetLow(true);
+      setPrefundState("error");
+      setWalletMsg(friendlyError(e, "Top-up failed. Please retry or use faucet.solana.com."));
     } finally {
       setDripBusy(false);
     }
@@ -398,6 +415,12 @@ export default function AppConsolePage() {
       return;
     }
     const kp = resetBurner();
+    try {
+      localStorage.removeItem("varry_active_demo_pda");
+    } catch {}
+    setDemoMarket(null);
+    setDemoJoined(false);
+    setDemoClaimed(false);
     setExtPubkey(null);
     setBurner(kp);
     setWalletBal(0);
@@ -445,7 +468,7 @@ export default function AppConsolePage() {
   };
 
   const handleStartDemo = async () => {
-    if (!activePubkey) return;
+    if (!activePubkey || demoBusy) return;
     const sizeNum = Number(demoSizeSol);
     if (!Number.isFinite(sizeNum) || sizeNum <= 0 || sizeNum > 0.05) {
       setDemoMsg("Pick a size between 0.001 and 0.05 SOL.");
@@ -473,6 +496,9 @@ export default function AppConsolePage() {
       const cData = await fetchJson("/api/demo/create", { method: "POST" });
       const m: MarketState = cData.market;
       setDemoMarket(m);
+      try {
+        localStorage.setItem("varry_active_demo_pda", m.marketPda);
+      } catch {}
       setDemoTxs((prev) => [...prev, { label: isRetry ? "Create Fresh Round" : "Create Demo Round", sig: cData.tx }]);
 
       setDemoMsg("Joining round from your practice wallet...");
@@ -502,7 +528,7 @@ export default function AppConsolePage() {
     try {
       await runCreateAndJoin(false);
     } catch (e: any) {
-      setDemoMsg(e?.message || "Could not start demo round.");
+      setDemoMsg(friendlyError(e, "Could not start demo round. Please try again."));
     } finally {
       setDemoBusy(false);
     }
@@ -537,7 +563,7 @@ export default function AppConsolePage() {
   }, [demoMarket, skipDemoTicks]);
 
   const handleSettleDemo = async () => {
-    if (!demoMarket) return;
+    if (!demoMarket || demoBusy) return;
     setDemoBusy(true);
     setDemoMsg("Settling demo round...");
     try {
@@ -553,26 +579,30 @@ export default function AppConsolePage() {
           ? "Game cancelled, everyone got their money back."
           : "Round settled! Click Claim to collect your payout."
       );
+      await loadMyGames();
     } catch (e: any) {
-      setDemoMsg(e?.message || "Settle failed.");
+      setDemoMsg(friendlyError(e, "Settle failed. Please try again."));
     } finally {
       setDemoBusy(false);
     }
   };
 
   const handleClaimDemo = async () => {
-    if (!demoMarket || !activePubkey) return;
+    if (!demoMarket || !activePubkey || demoBusy) return;
     setDemoBusy(true);
     setDemoMsg("Claiming payout...");
     try {
       const tx = await buildClaimTx(connection, activePubkey, new web3.PublicKey(demoMarket.marketPda));
       const sig = await signAndSend(tx);
       setDemoClaimed(true);
+      try {
+        localStorage.removeItem("varry_active_demo_pda");
+      } catch {}
       setDemoTxs((prev) => [...prev, { label: "Claim Payout", sig }]);
       setDemoMsg("Payout claimed to your practice wallet!");
       await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
-      setDemoMsg(e?.message || "Claim failed.");
+      setDemoMsg(friendlyError(e, "Claim failed. Please try again."));
     } finally {
       setDemoBusy(false);
     }
@@ -604,7 +634,17 @@ export default function AppConsolePage() {
     setMyGamesBusy(true);
     try {
       const d = await fetchJson(`/api/positions?owner=${activePubkey.toBase58()}`);
-      setMyGames(d.games || []);
+      const games: MyGameItem[] = d.games || [];
+      setMyGames(games);
+      const savedDemoPda = typeof window !== "undefined" ? localStorage.getItem("varry_active_demo_pda") : null;
+      const activeDemo =
+        games.find((g) => g.market.isDemo && g.marketPda === savedDemoPda && !g.claimed) ||
+        games.find((g) => g.market.isDemo && !g.claimed);
+      if (activeDemo) {
+        setDemoMarket((prev) => prev ?? activeDemo.market);
+        setDemoJoined(true);
+        setDemoClaimed(activeDemo.claimed);
+      }
     } catch {} finally {
       setMyGamesBusy(false);
     }
@@ -700,7 +740,7 @@ export default function AppConsolePage() {
   }, [realMarket, loadRealStatus]);
 
   const handleJoinReal = async (side: 0 | 1) => {
-    if (!realMarket || !activePubkey) return;
+    if (!realMarket || !activePubkey || realBusy) return;
     const sizeNum = Number(realSizeSol);
     if (!Number.isFinite(sizeNum) || sizeNum <= 0 || sizeNum > 0.05) {
       setRealMsg("Pick a size between 0.001 and 0.05 SOL.");
@@ -723,14 +763,14 @@ export default function AppConsolePage() {
       setRealMsg("Joined! Keep this tab open for about 12 minutes while Pyth samples land.");
       await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
-      setRealMsg(e?.message || "Join failed.");
+      setRealMsg(friendlyError(e, "Join failed. Please try again."));
     } finally {
       setRealBusy(false);
     }
   };
 
   const handleClaimReal = async () => {
-    if (!realMarket || !activePubkey) return;
+    if (!realMarket || !activePubkey || realBusy) return;
     setRealBusy(true);
     setRealMsg("Claiming payout from Real Epoch...");
     try {
@@ -741,14 +781,14 @@ export default function AppConsolePage() {
       setRealMsg("Real Epoch payout claimed!");
       await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
-      setRealMsg(e?.message || "Claim failed.");
+      setRealMsg(friendlyError(e, "Claim failed. Please try again."));
     } finally {
       setRealBusy(false);
     }
   };
 
   const handleClaimFromMyGames = async (marketPda: string) => {
-    if (!activePubkey) return;
+    if (!activePubkey || claimingPda) return;
     setClaimingPda(marketPda);
     try {
       const tx = await buildClaimTx(connection, activePubkey, new web3.PublicKey(marketPda));
@@ -757,7 +797,7 @@ export default function AppConsolePage() {
       setDripTx(sig);
       await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
-      setWalletMsg(e?.message || "Claim failed.");
+      setWalletMsg(friendlyError(e, "Claim failed. Please try again."));
     } finally {
       setClaimingPda(null);
     }
@@ -804,7 +844,7 @@ export default function AppConsolePage() {
   return (
     <div style={{ minHeight: "100vh", background: "#fafafa", paddingBottom: 80 }}>
       {/* App Header */}
-      <header style={{ background: "var(--color-paper)", borderBottom: "1px solid var(--color-ink)", padding: "14px 24px" }}>
+      <header className="app-header" style={{ background: "var(--color-paper)", borderBottom: "1px solid var(--color-ink)", padding: "14px 24px" }}>
         <div
           className="shell"
           style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}
@@ -881,7 +921,7 @@ export default function AppConsolePage() {
         </div>
       </header>
 
-      <main className="shell" style={{ padding: "28px 24px 0" }}>
+      <main className="shell app-main" style={{ padding: "28px 24px 0" }}>
         {faucetLow && activePubkey && (
           <div
             className="notice-box"
@@ -927,11 +967,18 @@ export default function AppConsolePage() {
                 : walletMsg}
               {prefundSec && prefundState === "ready" ? "" : ""}
             </span>
-            {dripTx && (
-              <a href={explorerTx(dripTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline", fontWeight: 500 }}>
-                View top-up tx &rarr;
-              </a>
-            )}
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              {prefundState === "error" && (
+                <button type="button" className="key-btn press" onClick={handleDrip} disabled={dripBusy}>
+                  Retry Top-Up
+                </button>
+              )}
+              {dripTx && (
+                <a href={explorerTx(dripTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline", fontWeight: 500 }}>
+                  View top-up tx &rarr;
+                </a>
+              )}
+            </div>
           </div>
         )}
 

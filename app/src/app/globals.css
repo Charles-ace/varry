@@ -109,6 +109,8 @@ input:disabled {
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
+  min-height: 44px;
+  min-width: 44px;
   border-radius: var(--radius-btn);
   border: 1px solid var(--color-ink);
   background: var(--color-paper);
@@ -287,7 +289,11 @@ input:disabled {
   }
   .site-nav .key-btn {
     font-size: 14px;
+    min-height: 44px;
     padding: 8px 12px 10px;
+  }
+  .paper-card {
+    padding: 16px;
   }
 }
 
@@ -601,5 +607,17 @@ input:disabled {
   }
   .hero-enter {
     animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-header {
+    padding: 10px 14px !important;
+  }
+  .app-main {
+    padding: 14px 14px 0 !important;
+  }
+  .console-grid .paper-card {
+    gap: 14px !important;
   }
 }

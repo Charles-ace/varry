@@ -251,16 +251,16 @@ export default function LandingPage() {
                 <span className="t-body" style={{ fontWeight: 500 }}>
                   First real Pyth epoch (19 samples, RV 1,536,400):
                 </span>
-                <a href={REAL_EPOCH_1_EXPLORER.market} target="_blank" rel="noreferrer" className="key-btn press" style={{ padding: "6px 12px 8px", fontSize: 14 }}>
+                <a href={REAL_EPOCH_1_EXPLORER.market} target="_blank" rel="noreferrer" className="key-btn press" style={{ fontSize: 14 }}>
                   Market Account
                 </a>
-                <a href={REAL_EPOCH_1_EXPLORER.settle} target="_blank" rel="noreferrer" className="key-btn press" style={{ padding: "6px 12px 8px", fontSize: 14 }}>
+                <a href={REAL_EPOCH_1_EXPLORER.settle} target="_blank" rel="noreferrer" className="key-btn press" style={{ fontSize: 14 }}>
                   Settle Tx
                 </a>
-                <a href={REAL_EPOCH_1_EXPLORER.claimLong} target="_blank" rel="noreferrer" className="key-btn press" style={{ padding: "6px 12px 8px", fontSize: 14 }}>
+                <a href={REAL_EPOCH_1_EXPLORER.claimLong} target="_blank" rel="noreferrer" className="key-btn press" style={{ fontSize: 14 }}>
                   Long Claim Tx
                 </a>
-                <a href={REAL_EPOCH_1_EXPLORER.claimShort} target="_blank" rel="noreferrer" className="key-btn press" style={{ padding: "6px 12px 8px", fontSize: 14 }}>
+                <a href={REAL_EPOCH_1_EXPLORER.claimShort} target="_blank" rel="noreferrer" className="key-btn press" style={{ fontSize: 14 }}>
                   Short Claim Tx
                 </a>
               </div>

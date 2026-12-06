@@ -41,16 +41,24 @@ export async function POST(req: NextRequest) {
     const maxAgeSec = market.maxAgeSec;
 
     if (chainNow >= epochEnd + maxAgeSec) {
-      const settleTx = await sendAdminInstructions(connection, admin, [
-        buildSettleIx({ vaultPda, marketPda }),
-      ]);
-      const updated = await fetchMarket(connection, marketPda);
-      return NextResponse.json({
-        ok: true,
-        settled: true,
-        tx: settleTx,
-        market: updated,
-      });
+      try {
+        const settleTx = await sendAdminInstructions(connection, admin, [
+          buildSettleIx({ vaultPda, marketPda }),
+        ]);
+        const updated = await fetchMarket(connection, marketPda);
+        return NextResponse.json({
+          ok: true,
+          settled: true,
+          tx: settleTx,
+          market: updated,
+        });
+      } catch (settleErr: any) {
+        const updated = await fetchMarket(connection, marketPda).catch(() => null);
+        if (updated?.isSettled) {
+          return NextResponse.json({ ok: true, skipped: true, settled: true, reason: "Already settled", market: updated });
+        }
+        throw settleErr;
+      }
     }
 
     const feedInfo = await withRetry429(() => connection.getAccountInfo(PYTH_FEED, "confirmed"));
@@ -83,18 +91,38 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const tx = await sendAdminInstructions(connection, admin, [
-      buildPostSampleIx({ marketPda, feedAccount: PYTH_FEED }),
-    ]);
+    try {
+      const tx = await sendAdminInstructions(connection, admin, [
+        buildPostSampleIx({ marketPda, feedAccount: PYTH_FEED }),
+      ]);
 
-    const updated = await fetchMarket(connection, marketPda);
-    return NextResponse.json({
-      ok: true,
-      tx,
-      pythPubTime: pubTime,
-      pythPrice: price,
-      market: updated,
-    });
+      const updated = await fetchMarket(connection, marketPda);
+      return NextResponse.json({
+        ok: true,
+        tx,
+        pythPubTime: pubTime,
+        pythPrice: price,
+        market: updated,
+      });
+    } catch (postErr: any) {
+      const msg = String(postErr?.message || postErr || "");
+      const updated = await fetchMarket(connection, marketPda).catch(() => null);
+      if (
+        updated?.isSettled ||
+        (updated?.hasSample && updated.lastPublishTime >= pubTime) ||
+        msg.includes("0x1777") ||
+        msg.includes("0x1779") ||
+        msg.includes("0x177a")
+      ) {
+        return NextResponse.json({
+          ok: true,
+          skipped: true,
+          reason: "Already handled by another crank",
+          market: updated ?? market,
+        });
+      }
+      throw postErr;
+    }
   } catch (err: any) {
     return NextResponse.json({ error: plainError(err) }, { status: 500 });
   }

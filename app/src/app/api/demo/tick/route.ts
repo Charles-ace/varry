@@ -100,9 +100,32 @@ export async function POST(req: NextRequest) {
       feedAccount: demoFeedPda,
     });
 
-    const tx = await sendAdminInstructions(connection, admin, [writeIx, postIx]);
-    const updated = await fetchMarket(connection, marketPda);
-    return NextResponse.json({ ok: true, tx, market: updated });
+    let lastErr: any = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const tx = await sendAdminInstructions(connection, admin, [writeIx, postIx]);
+        const updated = await fetchMarket(connection, marketPda);
+        return NextResponse.json({ ok: true, tx, market: updated });
+      } catch (err: any) {
+        lastErr = err;
+        const msg = String(err?.message || err || "");
+        const updated = await fetchMarket(connection, marketPda).catch(() => null);
+        const nowCheck = await getChainTime(connection).catch(() => chainNow);
+        if (updated?.isSettled) {
+          return NextResponse.json({ ok: true, skipped: true, reason: "Already settled", market: updated });
+        }
+        if (nowCheck >= epochEnd || msg.includes("0x177a") || msg.includes("SampleOutOfWindow")) {
+          return NextResponse.json({ ok: true, skipped: true, reason: "Round window ended", market: updated ?? market });
+        }
+        if (msg.includes("0x1779") || msg.includes("SampleNotNewer")) {
+          return NextResponse.json({ ok: true, skipped: true, reason: "Tick already recorded", market: updated ?? market });
+        }
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 600 + attempt * 600));
+        }
+      }
+    }
+    throw lastErr;
   } catch (err: any) {
     return NextResponse.json({ error: plainError(err) }, { status: 500 });
   }
