@@ -23,7 +23,7 @@ export async function POST() {
     const now = await getChainTime(connection);
     const marketId = Math.floor(Date.now() / 1000) * 1000 + Math.floor(Math.random() * 1000);
     const marketPda = getMarketPda(marketId);
-    const epochStart = now + 15;
+    const epochStart = now + 20;
     const epochEnd = epochStart + 90;
 
     const ix = buildCreateMarketIx({

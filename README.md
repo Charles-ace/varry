@@ -7,13 +7,13 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 
 ---
 
-## Judge Path (Under 2 Minutes)
+## Judge Path (About 3 to 4 Minutes)
 
-1. Open **https://varry.vercel.app/app** — a throwaway Devnet practice wallet is automatically created in your browser (`New Wallet` resets it anytime).
-2. Keep the default **Long Wild** and **0.01 SOL** size, then click **Top up 0.0122 SOL** in the header (sends only what one game needs, with `0.05 SOL` max UI cap).
-3. Click **Start Demo Game** in the **90-Second Fast Demo** card and confirm the join tx.
-4. Watch live ticks plot on the SVG chart as the **Swing Score** updates against the line (`956,243`).
-5. After the 90-second window + 12-second grace period, click **Settle Round**, then **Claim Payout**, and inspect every Devnet Explorer link in the **Demo Transaction Log**.
+1. Open **https://varry.vercel.app/app** — a throwaway Devnet practice wallet is automatically created and pre-funded in the background (`~3.4s` to `"Practice coins ready!"`; `New Wallet` resets it anytime).
+2. Keep the default **Long Wild** and **0.01 SOL** size (`0.05 SOL` max UI cap).
+3. Click **Start Demo Game** in the **90-Second Fast Demo** card and wait for the join tx (`~3–4s` to land inside the 20s lead window).
+4. Watch live ticks plot on the SVG chart as the **Swing Score** updates against the calibrated demo line (`1,471,782`).
+5. After the 90-second window + 12-second grace period, click **Settle Round**, then **Claim Payout**, and inspect every Devnet Explorer link in the **Demo Transaction Log** (or claim later from **My Games**). Total median end-to-end time on a 390px phone viewport is **about 3 to 4 minutes** (observed median `~243s`, most of it the 90-second game + 20s join window + 12s grace).
    *(Optional: check **Skip demo ticks (test void refund)** before starting a demo round to verify automatic VOID & full refund.)*
 
 ---
@@ -34,7 +34,7 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 
 - **Admin sets the strike:** Strike `K = 956,243 ppm²` (from the Pyth Devnet probe mean) is configured by the admin at market creation.
 - **Void on feed stall:** If fewer than `8` returns arrive in Demo (`12` in Real Mode), if any gap exceeds `max_gap_sec` (`45s` Real / `12s` Demo), or if start/end coverage is missed, the market settles as **VOID** and refunds 100% of every player's collateral.
-- **Real feed cadence:** In Real Mode, the live Pyth feed updates roughly every ~21 seconds (`min 21s`, `median 21s`, `max 22s` in Run B; [evidence/real_epoch_gaps.md](evidence/real_epoch_gaps.md)). Because the on-chain program only voids when a single gap exceeds `45s`, skipping one update may not void the game when two consecutive gaps together stay under `45s`. The program is locked so this is a known limitation.
+- **Real feed cadence:** In Real Mode, the live Pyth feed updates roughly every ~21 seconds (`min 21s`, `median 21s`, `max 22s` in Run B; [evidence/real_epoch_gaps.md](evidence/real_epoch_gaps.md)). New Real markets adapt `max_gap_sec = clamp(round(1.6 * cadence), 25, 45)` from the most recent settled real market (`31s`–`45s` observed). Because the on-chain program only voids when a single gap exceeds `max_gap_sec`, skipping one update may not void the game when two consecutive gaps together stay under the limit. The program is locked so this is a known limitation.
 - **Real Mode tab requirement:** Real Mode needs the `/app` browser tab open for ~12 minutes so `/api/real/crank` can post live Pyth updates; if it closes and misses coverage, the game voids and everyone is refunded.
 - **Practice money only:** Devnet SOL only — zero real financial value.
 

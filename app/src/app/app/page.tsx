@@ -194,6 +194,10 @@ export default function AppConsolePage() {
   const [dripTx, setDripTx] = useState<string | null>(null);
   const [faucetLow, setFaucetLow] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [prefundState, setPrefundState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [prefundSec, setPrefundSec] = useState<string | null>(null);
+  const prefundAttemptedFor = useRef<string>("");
 
   const activePubkeyStr = extPubkey ? extPubkey.toBase58() : burner ? burner.publicKey.toBase58() : "";
   const activePubkey = useMemo(
@@ -201,12 +205,15 @@ export default function AppConsolePage() {
     [activePubkeyStr]
   );
 
-  const refreshBalance = useCallback(async () => {
-    if (!activePubkey) return;
+  const refreshBalance = useCallback(async (): Promise<number | null> => {
+    if (!activePubkey) return null;
     try {
       const bal = await connection.getBalance(activePubkey, "confirmed");
       setWalletBal(bal);
-    } catch {}
+      return bal;
+    } catch {
+      return null;
+    }
   }, [activePubkey, connection]);
 
   useEffect(() => {
@@ -317,13 +324,89 @@ export default function AppConsolePage() {
     }
   };
 
+  // Auto pre-fund new 0-balance practice wallets in the background on load
+  useEffect(() => {
+    if (!activePubkey || extPubkey) return;
+    const addr = activePubkey.toBase58();
+    if (prefundAttemptedFor.current === addr) return;
+    prefundAttemptedFor.current = addr;
+
+    let cancelled = false;
+    (async () => {
+      const t0 = Date.now();
+      const bal = await refreshBalance();
+      if (cancelled || bal === null || bal >= 12_200_000) {
+        if (!cancelled && bal !== null && bal >= 12_200_000) setPrefundState("ready");
+        return;
+      }
+      setPrefundState("loading");
+      setWalletMsg("Getting your practice coins ready...");
+      try {
+        const data = await fetchJson("/api/drip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pubkey: addr, side: 0, sizeLamports: 10_000_000 }),
+        });
+        if (cancelled) return;
+        if (data.tx) setDripTx(data.tx);
+        await refreshBalance();
+        const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+        setPrefundSec(elapsed);
+        setPrefundState("ready");
+        setWalletMsg(`Practice coins ready! (${elapsed}s)`);
+      } catch (e: any) {
+        if (cancelled) return;
+        if (e?.data?.lowFaucet) setFaucetLow(true);
+        setPrefundState("error");
+        setWalletMsg(e?.message || "Could not auto-fund practice wallet.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePubkey, extPubkey, refreshBalance]);
+
   const handleNewPracticeWallet = () => {
+    const hasUnclaimed = myGames.some((g) => !g.claimed && (g.status === "settled" || g.status === "void"));
+    if (hasUnclaimed) {
+      setWalletMsg("Claim first before creating a new wallet.");
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "Create a new practice wallet? Any unclaimed payouts or remaining practice SOL in this wallet will be lost unless you copy its key first."
+      )
+    ) {
+      return;
+    }
     const kp = resetBurner();
     setExtPubkey(null);
     setBurner(kp);
     setWalletBal(0);
     setDripTx(null);
+    setPrefundState("idle");
+    setPrefundSec(null);
+    prefundAttemptedFor.current = "";
     setWalletMsg("Generated a fresh 0.0000 SOL practice wallet.");
+  };
+
+  const handleCopyWalletKey = async () => {
+    if (!burner || extPubkey) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "Practice wallet only (Devnet play SOL). Never reuse this key on mainnet or with real funds. Copy secret key to clipboard?"
+      )
+    ) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(Array.from(burner.secretKey)));
+      setCopiedKey(true);
+      setTimeout(() => setCopiedKey(false), 2500);
+    } catch {}
   };
 
   const handleCopyAddress = async () => {
@@ -360,31 +443,48 @@ export default function AppConsolePage() {
     }
 
     setDemoBusy(true);
-    setDemoMsg("Creating 90-second demo round on Devnet...");
     setDemoTicks([]);
     setDemoTxs([]);
     setDemoJoined(false);
     setDemoClaimed(false);
 
-    try {
+    const runCreateAndJoin = async (isRetry: boolean): Promise<void> => {
+      setDemoMsg(
+        isRetry
+          ? "The network was slow, starting a fresh round..."
+          : "Creating 90-second demo round on Devnet..."
+      );
       const cData = await fetchJson("/api/demo/create", { method: "POST" });
       const m: MarketState = cData.market;
       setDemoMarket(m);
-      setDemoTxs([{ label: "Create Demo Round", sig: cData.tx }]);
+      setDemoTxs((prev) => [...prev, { label: isRetry ? "Create Fresh Round" : "Create Demo Round", sig: cData.tx }]);
 
       setDemoMsg("Joining round from your practice wallet...");
-      const tx = await buildOpenPositionTx(
-        connection,
-        activePubkey,
-        new web3.PublicKey(m.marketPda),
-        demoSide,
-        sizeLamports
-      );
-      const joinSig = await signAndSend(tx);
-      setDemoTxs((prev) => [...prev, { label: `Join ${demoSide === 0 ? "Long Wild" : "Short Wild"}`, sig: joinSig }]);
-      setDemoJoined(true);
-      setDemoMsg("Joined! Keep this tab open and visible while ticks run.");
-      await Promise.all([refreshBalance(), loadMyGames()]);
+      try {
+        const tx = await buildOpenPositionTx(
+          connection,
+          activePubkey,
+          new web3.PublicKey(m.marketPda),
+          demoSide,
+          sizeLamports
+        );
+        const joinSig = await signAndSend(tx);
+        setDemoTxs((prev) => [...prev, { label: `Join ${demoSide === 0 ? "Long Wild" : "Short Wild"}`, sig: joinSig }]);
+        setDemoJoined(true);
+        setDemoMsg("Joined! Keep this tab open and visible while ticks run.");
+        await Promise.all([refreshBalance(), loadMyGames()]);
+      } catch (joinErr: any) {
+        const msg = String(joinErr?.message || joinErr || "");
+        if (!isRetry && (msg.includes("EpochAlreadyStarted") || msg.includes("0x1775"))) {
+          await runCreateAndJoin(true);
+          return;
+        }
+        throw joinErr;
+      }
+    };
+
+    try {
+      await runCreateAndJoin(false);
     } catch (e: any) {
       setDemoMsg(e?.message || "Could not start demo round.");
     } finally {
@@ -733,6 +833,17 @@ export default function AppConsolePage() {
               New Wallet
             </button>
 
+            {!extPubkey && burner && (
+              <button
+                type="button"
+                className="key-btn press"
+                onClick={handleCopyWalletKey}
+                title="Practice wallet only — Devnet play SOL"
+              >
+                {copiedKey ? "Key Copied" : "Copy wallet key"}
+              </button>
+            )}
+
             <button type="button" className="key-btn press" onClick={handleConnectWallet}>
               {extPubkey ? "Wallet Connected" : "Connect Phantom"}
             </button>
@@ -767,11 +878,11 @@ export default function AppConsolePage() {
           </div>
         )}
 
-        {(walletMsg || dripTx) && (
+        {(walletMsg || dripTx || prefundState === "loading") && (
           <div
             className="notice-box"
             style={{
-              background: "var(--color-sky)",
+              background: prefundState === "loading" ? "var(--color-butter)" : "var(--color-sky)",
               marginBottom: 20,
               display: "flex",
               justifyContent: "space-between",
@@ -780,7 +891,12 @@ export default function AppConsolePage() {
               gap: 10,
             }}
           >
-            <span>{walletMsg}</span>
+            <span>
+              {prefundState === "loading"
+                ? "Getting your practice coins ready..."
+                : walletMsg}
+              {prefundSec && prefundState === "ready" ? "" : ""}
+            </span>
             {dripTx && (
               <a href={explorerTx(dripTx)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline", fontWeight: 500 }}>
                 View top-up tx &rarr;
@@ -911,7 +1027,7 @@ export default function AppConsolePage() {
                 >
                   {demoClaimed ? "Claimed" : "Claim Payout"}
                 </button>
-                {demoMarket.isSettled && demoMarket.isVoid && (
+                {demoMarket.isSettled && (
                   <button
                     type="button"
                     className="key-btn key-btn-ink press"

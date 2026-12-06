@@ -167,6 +167,20 @@ export async function GET() {
     let createTx: string | null = null;
     let createBlockedReason: string | null = null;
 
+    // Adaptive max_gap_sec from most recent settled non-void real market
+    let measuredCadenceSec: number | null = null;
+    let computedMaxGapSec = 45;
+    const latestSettled = withHealth.find(
+      (m) => m.isSettled && !m.isVoid && m.sampleCount > 1 && m.lastPublishTime > m.firstPublishTime
+    );
+    if (latestSettled) {
+      const est = (latestSettled.lastPublishTime - latestSettled.firstPublishTime) / (latestSettled.sampleCount - 1);
+      if (Number.isFinite(est) && est > 0 && est <= 120) {
+        measuredCadenceSec = Number(est.toFixed(2));
+        computedMaxGapSec = Math.max(25, Math.min(45, Math.round(1.6 * est)));
+      }
+    }
+
     // If no active healthy/upcoming epoch (e.g. none or only void-bound), create a fresh upcoming one (max 1 per 12 min)
     if (!activeHealthyOrJoinable) {
       const latestCreatedApprox = withHealth.length > 0 ? withHealth[0].epochStart - 90 : 0;
@@ -191,7 +205,7 @@ export async function GET() {
           nMin: 12,
           isDemo: false,
           maxAgeSec: 45,
-          maxGapSec: 45,
+          maxGapSec: computedMaxGapSec,
         });
 
         createTx = await sendAdminInstructions(connection, admin, [ix]);
@@ -216,6 +230,8 @@ export async function GET() {
       priceDiffersFromMarket,
       createTx,
       createBlockedReason,
+      measuredCadenceSec,
+      computedMaxGapSec,
       current,
       past,
       evidenceEpoch1: REAL_EPOCH_1_EVIDENCE,
