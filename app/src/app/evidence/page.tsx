@@ -93,6 +93,16 @@ const RUNS = [
       { label: "Short Claim", href: "https://explorer.solana.com/tx/4QnRmNY7psQrZ3pNjqRHkoGvfvNFsQ3rzH2tU5EDKjAmDpTi2zp1zaN6h6gJVoAM8H4S6vw6bh2aUmjDSWmAcZ2A?cluster=devnet" },
     ],
   },
+  {
+    name: "Phase 2K — Code Freeze Verification (Short-Ready Prefund & Regression)",
+    detail: "0.0325 SOL auto-prefund covers both Long & Short; fresh Short (131.6s), fresh Long (131.1s), Long->Short switch without second drip, and 4x concurrency (4/4 settled, 0 voids).",
+    links: [
+      { label: "Short Market", href: "https://explorer.solana.com/address/AGMeA8imSWcj8wxqwDBJsT8hAneWDfxmSkPfwSgquo6n?cluster=devnet" },
+      { label: "Short Claim", href: "https://explorer.solana.com/tx/5T1w426xdpf65StbfdqTXifoCN3vTx7XWPPg1nL7ozH8sE971sKSDxGyF9xJcDPBG8YkbsmSHRUTLbVo8DgaFhdg?cluster=devnet" },
+      { label: "Long Market", href: "https://explorer.solana.com/address/8vNSznmfZhjdhfKbjhhkxXRCJnuE7K8hVM6nnPY2JF8z?cluster=devnet" },
+      { label: "Long Claim", href: "https://explorer.solana.com/tx/4JbyfxTaZC6YiKGhrZvcjApAmb57VqCFjXH64yz81J9HnQyXow3dSSDMbeWiLRTwkaoLD73kRFRHtKN3CgNa2zws?cluster=devnet" },
+    ],
+  },
 ];
 
 export default function EvidencePage() {

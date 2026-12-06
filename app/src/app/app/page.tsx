@@ -322,12 +322,13 @@ export default function AppConsolePage() {
   const [demoClaimed, setDemoClaimed] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoBusyError, setDemoBusyError] = useState(false);
+  const [demoNeedTopUp, setDemoNeedTopUp] = useState(false);
   const [demoMsg, setDemoMsg] = useState("");
   const [skipDemoTicks, setSkipDemoTicks] = useState(false);
   const demoTickLock = useRef(false);
 
   const parsedDemoSize = Math.min(0.05, Math.max(0.001, Number(demoSizeSol) || 0.01));
-  const dripPreviewSol = ((demoSide === 1 ? parsedDemoSize * 3 : parsedDemoSize) + 0.0022).toFixed(4);
+  const dripPreviewSol = ((demoSide === 1 ? parsedDemoSize * 3 : parsedDemoSize) + 0.0025).toFixed(4);
 
   const handleDrip = async () => {
     if (!activePubkey || dripBusy) return;
@@ -346,6 +347,7 @@ export default function AppConsolePage() {
       });
       if (data.tx) setDripTx(data.tx);
       setFaucetLow(false);
+      setDemoNeedTopUp(false);
       setPrefundState("ready");
       setWalletMsg(data.message || "Practice wallet funded!");
       await refreshBalance();
@@ -379,7 +381,7 @@ export default function AppConsolePage() {
         const data = await fetchJson("/api/drip", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pubkey: addr, side: 0, sizeLamports: 10_000_000 }),
+          body: JSON.stringify({ pubkey: addr, side: 1, sizeLamports: 10_000_000 }),
         });
         if (cancelled) return;
         if (data.tx) setDripTx(data.tx);
@@ -478,12 +480,14 @@ export default function AppConsolePage() {
     const sizeLamports = BigInt(Math.round(sizeNum * 1e9));
     const needed = demoSide === 0 ? sizeLamports : sizeLamports * 3n;
     if (BigInt(walletBal) < needed + 1_800_000n) {
-      setDemoMsg("Not enough practice SOL for this game. Click Top up first.");
+      setDemoNeedTopUp(true);
+      setDemoMsg("Not enough practice SOL for this game. Tap Top up to add what you need.");
       return;
     }
 
     setDemoBusy(true);
     setDemoBusyError(false);
+    setDemoNeedTopUp(false);
     setDemoTicks([]);
     setDemoTxs([]);
     setDemoJoined(false);
@@ -1149,11 +1153,18 @@ export default function AppConsolePage() {
                   {demoWinnerText ? <strong>{demoWinnerText} </strong> : null}
                   <span>{demoMsg !== demoWinnerText ? demoMsg : ""}</span>
                 </div>
-                {demoBusyError && (
-                  <button type="button" className="key-btn press" onClick={handleStartDemo} disabled={demoBusy}>
-                    Retry
-                  </button>
-                )}
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  {demoBusyError && (
+                    <button type="button" className="key-btn press" onClick={handleStartDemo} disabled={demoBusy}>
+                      Retry
+                    </button>
+                  )}
+                  {demoNeedTopUp && (
+                    <button type="button" className="key-btn key-btn-mint press" onClick={handleDrip} disabled={dripBusy}>
+                      {dripBusy ? "Sending..." : `Top up ${dripPreviewSol} SOL`}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const MAX_SIZE_LAMPORTS = 50_000_000; // 0.05 SOL UI cap
 const DEFAULT_SIZE_LAMPORTS = 10_000_000; // 0.01 SOL default
-const FEE_AND_RENT_BUFFER = 2_200_000; // ~0.001525 SOL Position rent + tx fees
+const FEE_AND_RENT_BUFFER = 2_500_000; // ~0.001525 SOL Position rent + tx fees + small margin
 const ADMIN_FLOOR_LAMPORTS = 500_000_000; // 0.5 SOL floor
 
 const ipHits = new Map<string, number[]>();
