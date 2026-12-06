@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
+import { Reveal } from "@/components/Reveal";
 
 const REAL_EPOCH_1_EXPLORER = {
   market: "https://explorer.solana.com/address/7T4myCMTaZg6kBj98nZDw3ts7DqWEcgUbuyXhP28qL3r?cluster=devnet",
@@ -61,7 +62,7 @@ export default function LandingPage() {
       <main>
         {/* HERO — Lavender Band */}
         <section id="top" className="hero-band">
-          <div className="shell" style={{ textAlign: "center", maxWidth: 820 }}>
+          <div className="shell hero-enter" style={{ textAlign: "center", maxWidth: 820 }}>
             <div style={{ marginBottom: 24, display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
               <span className="pill pill-mint">Solana Devnet</span>
               <span className="pill pill-butter">Play Money · 0.05 SOL Max</span>
@@ -97,32 +98,33 @@ export default function LandingPage() {
         <section id="how" aria-label="How Varry works" className="steps-band">
           <div className="steps-backdrop" />
           <div className="shell steps-grid">
-            {STEPS.map((s) => (
-              <article
-                key={s.num}
-                className="paper-card"
-                style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}
-              >
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
-                    <span className="tnum" style={{ fontSize: 34, fontWeight: 600, letterSpacing: "-0.04em" }}>
-                      {s.num}
-                    </span>
-                    <span className={`pill ${s.pill}`}>{s.tag}</span>
+            {STEPS.map((s, idx) => (
+              <Reveal key={s.num} delay={idx * 90} style={{ display: "flex" }}>
+                <article
+                  className="paper-card"
+                  style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20, width: "100%" }}
+                >
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+                      <span className="tnum" style={{ fontSize: 34, fontWeight: 600, letterSpacing: "-0.04em" }}>
+                        {s.num}
+                      </span>
+                      <span className={`pill ${s.pill}`}>{s.tag}</span>
+                    </div>
+                    <h2 className="t-card" style={{ marginBottom: 10 }}>
+                      {s.title}
+                    </h2>
+                    <p className="t-body" style={{ color: "#444" }}>
+                      {s.copy}
+                    </p>
                   </div>
-                  <h2 className="t-card" style={{ marginBottom: 10 }}>
-                    {s.title}
-                  </h2>
-                  <p className="t-body" style={{ color: "#444" }}>
-                    {s.copy}
-                  </p>
-                </div>
-                <div>
-                  <Link href="/app" className={`key-btn press ${s.tone}`}>
-                    Open console &rarr;
-                  </Link>
-                </div>
-              </article>
+                  <div>
+                    <Link href="/app" className={`key-btn press ${s.tone}`}>
+                      Open console &rarr;
+                    </Link>
+                  </div>
+                </article>
+              </Reveal>
             ))}
           </div>
         </section>
@@ -130,19 +132,22 @@ export default function LandingPage() {
         {/* PAYOFFS — Bounded Zero-Sum Bars */}
         <section id="payoff" style={{ padding: "20px 24px 96px" }}>
           <div className="shell">
-            <div style={{ maxWidth: 680, marginBottom: 40 }}>
-              <span className="pill pill-lime" style={{ marginBottom: 14 }}>
-                Bounded Risk
-              </span>
-              <h2 className="t-h2">Fixed collateral upfront. Zero-sum settlement at the end.</h2>
-              <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
-                Every round compares the measured swing score against the line (<strong>956,243 ppm²</strong>,
-                capped at <strong>4× = 3,824,972 ppm²</strong>). No margin calls, no liquidations.
-              </p>
-            </div>
+            <Reveal>
+              <div style={{ maxWidth: 680, marginBottom: 40 }}>
+                <span className="pill pill-lime" style={{ marginBottom: 14 }}>
+                  Bounded Risk
+                </span>
+                <h2 className="t-h2">Fixed collateral upfront. Zero-sum settlement at the end.</h2>
+                <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
+                  Every round compares the measured swing score against the line (<strong>956,243 ppm²</strong>,
+                  capped at <strong>4× = 3,824,972 ppm²</strong>). No margin calls, no liquidations.
+                </p>
+              </div>
+            </Reveal>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 24 }}>
-              <div className="paper-card" style={{ background: "var(--color-mint)" }}>
+              <Reveal delay={60}>
+                <div className="paper-card" style={{ background: "var(--color-mint)", height: "100%" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                   <h3 className="t-card">Long Wild</h3>
                   <span className="pill" style={{ background: "#fff" }}>Posts 1× stake (S)</span>
@@ -155,9 +160,11 @@ export default function LandingPage() {
                   <div className="t-meta" style={{ marginBottom: 6 }}>Payoff range</div>
                   <div className="tnum" style={{ fontSize: 22, fontWeight: 600 }}>0 SOL &rarr; 4× S</div>
                 </div>
-              </div>
+                </div>
+              </Reveal>
 
-              <div className="paper-card" style={{ background: "var(--color-butter)" }}>
+              <Reveal delay={140}>
+                <div className="paper-card" style={{ background: "var(--color-butter)", height: "100%" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                   <h3 className="t-card">Short Wild</h3>
                   <span className="pill" style={{ background: "#fff" }}>Posts 3× stake (3S)</span>
@@ -170,7 +177,8 @@ export default function LandingPage() {
                   <div className="t-meta" style={{ marginBottom: 6 }}>Payoff range</div>
                   <div className="tnum" style={{ fontSize: 22, fontWeight: 600 }}>0 SOL &rarr; 4× S</div>
                 </div>
-              </div>
+                </div>
+              </Reveal>
             </div>
           </div>
         </section>
@@ -178,18 +186,21 @@ export default function LandingPage() {
         {/* REAL VS MOCKED + TRUST NOTES */}
         <section id="truth" style={{ padding: "20px 24px 96px" }}>
           <div className="shell">
-            <div style={{ maxWidth: 700, marginBottom: 32 }}>
-              <span className="pill pill-blush" style={{ marginBottom: 14 }}>
-                State Honesty
-              </span>
-              <h2 className="t-h2">What is real vs. mocked on Devnet.</h2>
-              <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
-                Both Fast Demo and Real Mode execute against the exact same deployed Solana program
-                (<code style={{ fontSize: 14 }}>C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi</code>).
-              </p>
-            </div>
+            <Reveal>
+              <div style={{ maxWidth: 700, marginBottom: 32 }}>
+                <span className="pill pill-blush" style={{ marginBottom: 14 }}>
+                  State Honesty
+                </span>
+                <h2 className="t-h2">What is real vs. mocked on Devnet.</h2>
+                <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
+                  Both Fast Demo and Real Mode execute against the exact same deployed Solana program
+                  (<code style={{ fontSize: 14 }}>C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi</code>).
+                </p>
+              </div>
+            </Reveal>
 
-            <div className="table-wrap">
+            <Reveal delay={80}>
+              <div className="table-wrap">
               <table className="cadence-table">
                 <thead>
                   <tr>
@@ -222,11 +233,13 @@ export default function LandingPage() {
                 </tbody>
               </table>
             </div>
+            </Reveal>
 
-            <div
-              className="paper-card"
-              style={{ marginTop: 24, background: "#fafafa", display: "grid", gap: 12 }}
-            >
+            <Reveal delay={120}>
+              <div
+                className="paper-card"
+                style={{ marginTop: 24, background: "#fafafa", display: "grid", gap: 12 }}
+              >
               <div className="t-meta">Trust notes &amp; verified evidence</div>
               <p className="t-body">
                 <strong>Trust notes:</strong> The strike line is set by the admin at market creation. If the feed
@@ -250,25 +263,30 @@ export default function LandingPage() {
                   Short Claim Tx
                 </a>
               </div>
-            </div>
+              </div>
+            </Reveal>
           </div>
         </section>
 
         {/* FAQ */}
         <section id="faq" style={{ padding: "20px 24px 96px" }}>
           <div className="shell" style={{ maxWidth: 860 }}>
-            <h2 className="t-h2" style={{ marginBottom: 28 }}>Questions</h2>
+            <Reveal>
+              <h2 className="t-h2" style={{ marginBottom: 28 }}>Questions</h2>
+            </Reveal>
             <div style={{ display: "grid", gap: 14 }}>
-              {FAQS.map((item) => (
-                <details key={item.q} className="faq-item">
-                  <summary>
-                    <span>{item.q}</span>
-                    <span className="tnum" style={{ fontSize: 22 }}>+</span>
-                  </summary>
-                  <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
-                    {item.a}
-                  </p>
-                </details>
+              {FAQS.map((item, idx) => (
+                <Reveal key={item.q} delay={idx * 60}>
+                  <details className="faq-item">
+                    <summary>
+                      <span>{item.q}</span>
+                      <span className="tnum" style={{ fontSize: 22 }}>+</span>
+                    </summary>
+                    <p className="t-body" style={{ marginTop: 14, color: "#444" }}>
+                      {item.a}
+                    </p>
+                  </details>
+                </Reveal>
               ))}
             </div>
           </div>
@@ -276,26 +294,28 @@ export default function LandingPage() {
 
         {/* CLOSING */}
         <section style={{ padding: "0 24px 80px" }}>
-          <div
-            className="shell paper-card"
-            style={{
-              background: "var(--color-mint)",
-              padding: "48px 32px",
-              textAlign: "center",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 20,
-            }}
-          >
-            <h2 className="t-h2">Try a 90-second round right now.</h2>
-            <p className="t-lead" style={{ maxWidth: 560 }}>
-              Generate a practice wallet, top up Devnet SOL for a round, and watch the on-chain swing meter live.
-            </p>
-            <Link href="/app" className="key-btn key-btn-lg key-btn-ink press">
-              Open Varry App
-            </Link>
-          </div>
+          <Reveal>
+            <div
+              className="shell paper-card"
+              style={{
+                background: "var(--color-mint)",
+                padding: "48px 32px",
+                textAlign: "center",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 20,
+              }}
+            >
+              <h2 className="t-h2">Try a 90-second round right now.</h2>
+              <p className="t-lead" style={{ maxWidth: 560 }}>
+                Generate a practice wallet, top up Devnet SOL for a round, and watch the on-chain swing meter live.
+              </p>
+              <Link href="/app" className="key-btn key-btn-lg key-btn-ink press">
+                Open Varry App
+              </Link>
+            </div>
+          </Reveal>
         </section>
       </main>
     </>

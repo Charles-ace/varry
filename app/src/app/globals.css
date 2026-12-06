@@ -559,3 +559,42 @@ input:disabled {
 .faq-item summary::-webkit-details-marker {
   display: none;
 }
+
+/* Scroll reveal & hero entrance (matches Cadence --ease-settle) */
+.reveal-item {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 650ms var(--ease-settle), transform 650ms var(--ease-settle);
+  will-change: opacity, transform;
+}
+
+.reveal-item.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-enter {
+  animation: hero-enter 600ms var(--ease-settle) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .hero-enter {
+    animation: none;
+  }
+}

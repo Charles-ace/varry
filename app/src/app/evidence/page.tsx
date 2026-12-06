@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
+import { Reveal } from "@/components/Reveal";
 
 const PROGRAM_ID = "C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi";
 
@@ -86,27 +87,29 @@ export default function EvidencePage() {
           </section>
 
           <section style={{ display: "grid", gap: 16 }}>
-            {RUNS.map((run) => (
-              <article key={run.name} className="paper-card" style={{ display: "grid", gap: 12 }}>
-                <h2 className="t-card">{run.name}</h2>
-                <p className="t-body" style={{ color: "#444" }}>
-                  {run.detail}
-                </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  {run.links.map((l) => (
-                    <a
-                      key={l.label}
-                      href={l.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="key-btn press"
-                      style={{ padding: "6px 12px 8px", fontSize: 14 }}
-                    >
-                      {l.label} &nearr;
-                    </a>
-                  ))}
-                </div>
-              </article>
+            {RUNS.map((run, idx) => (
+              <Reveal key={run.name} delay={idx * 70}>
+                <article className="paper-card" style={{ display: "grid", gap: 12 }}>
+                  <h2 className="t-card">{run.name}</h2>
+                  <p className="t-body" style={{ color: "#444" }}>
+                    {run.detail}
+                  </p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {run.links.map((l) => (
+                      <a
+                        key={l.label}
+                        href={l.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="key-btn press"
+                        style={{ padding: "6px 12px 8px", fontSize: 14 }}
+                      >
+                        {l.label} &nearr;
+                      </a>
+                    ))}
+                  </div>
+                </article>
+              </Reveal>
             ))}
           </section>
         </div>
