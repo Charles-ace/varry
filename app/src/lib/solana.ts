@@ -256,6 +256,29 @@ export async function fetchAllRealMarkets(connection: web3.Connection): Promise<
     .sort((a, b) => b.epochStart - a.epochStart);
 }
 
+export async function fetchActiveDemoMarketCount(connection: web3.Connection, nowSec: number): Promise<number> {
+  const discB58 = toBase58(accDisc("Market"));
+  const accounts = await connection.getProgramAccounts(PROGRAM_ID, {
+    commitment: "confirmed",
+    filters: [
+      { dataSize: 261 },
+      { memcmp: { offset: 0, bytes: discB58 } },
+      { memcmp: { offset: 152, bytes: "2" } }, // is_demo = true (0x01)
+      { memcmp: { offset: 207, bytes: "1" } }, // is_settled = false (0x00)
+    ],
+  });
+  let active = 0;
+  for (const a of accounts) {
+    const data = Buffer.from(a.account.data);
+    const epochEnd = Number(data.readBigInt64LE(124));
+    const maxAgeSec = Number(data.readBigInt64LE(232));
+    if (nowSec < epochEnd + maxAgeSec + 60) {
+      active++;
+    }
+  }
+  return active;
+}
+
 export interface SerializedPosition {
   positionPda: string;
   marketPda: string;

@@ -321,6 +321,7 @@ export default function AppConsolePage() {
   const [demoJoined, setDemoJoined] = useState(false);
   const [demoClaimed, setDemoClaimed] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [demoBusyError, setDemoBusyError] = useState(false);
   const [demoMsg, setDemoMsg] = useState("");
   const [skipDemoTicks, setSkipDemoTicks] = useState(false);
   const demoTickLock = useRef(false);
@@ -482,6 +483,7 @@ export default function AppConsolePage() {
     }
 
     setDemoBusy(true);
+    setDemoBusyError(false);
     setDemoTicks([]);
     setDemoTxs([]);
     setDemoJoined(false);
@@ -528,6 +530,9 @@ export default function AppConsolePage() {
     try {
       await runCreateAndJoin(false);
     } catch (e: any) {
+      if (e?.data?.busy || String(e?.message || "").includes("demo is busy")) {
+        setDemoBusyError(true);
+      }
       setDemoMsg(friendlyError(e, "Could not start demo round. Please try again."));
     } finally {
       setDemoBusy(false);
@@ -558,7 +563,7 @@ export default function AppConsolePage() {
       } catch {} finally {
         demoTickLock.current = false;
       }
-    }, 5500);
+    }, 4500);
     return () => clearInterval(id);
   }, [demoMarket, skipDemoTicks]);
 
@@ -1129,9 +1134,26 @@ export default function AppConsolePage() {
             )}
 
             {(demoMsg || demoWinnerText) && (
-              <div className="notice-box" style={{ background: demoMarket?.isVoid ? "var(--color-blush)" : demoMarket?.isSettled ? "var(--color-mint)" : "#fafafa" }}>
-                {demoWinnerText ? <strong>{demoWinnerText} </strong> : null}
-                <span>{demoMsg !== demoWinnerText ? demoMsg : ""}</span>
+              <div
+                className="notice-box"
+                style={{
+                  background: demoMarket?.isVoid ? "var(--color-blush)" : demoMarket?.isSettled ? "var(--color-mint)" : demoBusyError ? "var(--color-butter)" : "#fafafa",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 10,
+                }}
+              >
+                <div>
+                  {demoWinnerText ? <strong>{demoWinnerText} </strong> : null}
+                  <span>{demoMsg !== demoWinnerText ? demoMsg : ""}</span>
+                </div>
+                {demoBusyError && (
+                  <button type="button" className="key-btn press" onClick={handleStartDemo} disabled={demoBusy}>
+                    Retry
+                  </button>
+                )}
               </div>
             )}
 

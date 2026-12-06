@@ -38,6 +38,7 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 - **Void on feed stall:** If fewer than `8` returns arrive in Demo (`12` in Real Mode), if any gap exceeds `max_gap_sec` (`45s` Real / `12s` Demo), or if start/end coverage is missed, the market settles as **VOID** and refunds 100% of every player's collateral.
 - **Real feed cadence:** In Real Mode, the live Pyth feed updates roughly every ~21 seconds (`min 21s`, `median 21s`, `max 22s` in Run B; [evidence/real_epoch_gaps.md](evidence/real_epoch_gaps.md)). New Real markets adapt `max_gap_sec = clamp(round(1.6 * cadence), 25, 45)` from the most recent settled real market (`31s`–`45s` observed). Because the on-chain program only voids when a single gap exceeds `max_gap_sec`, skipping one update may not void the game when two consecutive gaps together stay under the limit. The program is locked so this is a known limitation.
 - **Real Mode tab requirement:** Real Mode needs the `/app` browser tab open for ~12 minutes so `/api/real/crank` can post live Pyth updates; if it closes and misses coverage, the game voids and everyone is refunded.
+- **Demo concurrency limit:** All demo rounds share one demo feed account in the frozen program, so the demo is limited to a few simultaneous rounds (max 4 active) and shows a busy message beyond that.
 - **Practice money only:** Devnet SOL only — zero real financial value.
 
 ---
@@ -53,6 +54,7 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 - **Phase 2E 15-Game Soak Test:** [evidence/soak_results.md](evidence/soak_results.md) (`15/15` games, `0` voids, median `135.8s`, Long Wild `5/15 = 33.3%`)
 - **Phase 2F Capacity & 2x4 Concurrent Soak:** [evidence/concurrent_soak.md](evidence/concurrent_soak.md) (`60/60` burst on Helius Developer `50 RPS` in `1.84s`; `8/8` concurrent games passed with `0` voids, `0` 429s, `100%` reconciled, median `137.2s`; `/api/real/status` `10s` cache + hidden-tab pause cuts idle RPC load to `0 req/min` when hidden)
 - **Phase 2C Mobile (`390px`) Demo Run:** Market [`8nGKhs46tPvS7Sa4mLoFasVhNcQz8yuyEqxYTU8md972`](https://explorer.solana.com/address/8nGKhs46tPvS7Sa4mLoFasVhNcQz8yuyEqxYTU8md972?cluster=devnet) — 9 samples (`N=8`), `RV = 1,653,075` vs `K = 1,471,782`, [Settle Tx](https://explorer.solana.com/tx/4t8FEqPMkL2Z6JEdWsYv2EzCuBp91CdzBQXHfxJQwEWKtYT4XuFzvwBxeVVL1QC93gJqd8qfMXBXwkjAALvvgFrf?cluster=devnet), [Claim Tx](https://explorer.solana.com/tx/45wb1ZBnNqjQJixgZX6KSx9i7c8uAzMoFj5za9sV2J8bqsA6zfCo4HWhRnGSSoV3ZhoM1jCnojEg1qCQ2iHGzSDr?cluster=devnet)
+- **Phase 2H Hard Mobile Stress Test (T1–T11):** [evidence/mobile_stress.md](evidence/mobile_stress.md) (100% Slow 4G & Slow 3G completion across 390px/412px/320px; T8 Real Mode epoch [`P5xptSt1dAusq7uiCpahJAptE2N5QsUT37GhFJn6LVp`](https://explorer.solana.com/address/P5xptSt1dAusq7uiCpahJAptE2N5QsUT37GhFJn6LVp?cluster=devnet), 22 Pyth samples, [Settle Tx](https://explorer.solana.com/tx/4RVzpXGRe1QaDd1CSGgMbm65AkKn9Jq3pBv9dF7fp41Brrqh3pnwo1wZaoafkvx7FF641BGaSHwfMLyN9uhXq4Kk?cluster=devnet))
 
 ---
 

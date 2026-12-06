@@ -74,6 +74,15 @@ const RUNS = [
       { label: "Batch 2 Game #8", href: "https://explorer.solana.com/address/HTUBGf5kFXdckAg5ctZgcEMqHX1cFF2C41qA9xUVvHJV?cluster=devnet" },
     ],
   },
+  {
+    name: "Phase 2H — Hard Mobile Stress Test & Real Mode (T1–T11)",
+    detail: "100% Slow 4G & Slow 3G completion across 390px/412px/320px; T8 Real Mode on iPhone 13 Slow 4G (22 Pyth samples, RV 1,519,728 vs K 956,243, claimed from My Games).",
+    links: [
+      { label: "Stress Report (GitHub)", href: "https://github.com/Charles-ace/varry/blob/master/evidence/mobile_stress.md" },
+      { label: "T8 Real Epoch", href: "https://explorer.solana.com/address/P5xptSt1dAusq7uiCpahJAptE2N5QsUT37GhFJn6LVp?cluster=devnet" },
+      { label: "T8 Settle Tx", href: "https://explorer.solana.com/tx/4RVzpXGRe1QaDd1CSGgMbm65AkKn9Jq3pBv9dF7fp41Brrqh3pnwo1wZaoafkvx7FF641BGaSHwfMLyN9uhXq4Kk?cluster=devnet" },
+    ],
+  },
 ];
 
 export default function EvidencePage() {
