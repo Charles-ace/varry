@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  DEMO_STRIKE_K,
   PROGRAM_ID,
-  STRIKE_K,
   buildCreateMarketIx,
   fetchMarket,
   getChainTime,
@@ -23,7 +23,7 @@ export async function POST() {
     const now = await getChainTime(connection);
     const marketId = Math.floor(Date.now() / 1000) * 1000 + Math.floor(Math.random() * 1000);
     const marketPda = getMarketPda(marketId);
-    const epochStart = now + 20;
+    const epochStart = now + 15;
     const epochEnd = epochStart + 90;
 
     const ix = buildCreateMarketIx({
@@ -36,8 +36,8 @@ export async function POST() {
       expectedExponent: -8,
       epochStart,
       epochEnd,
-      strikeK: STRIKE_K,
-      nMin: 12,
+      strikeK: DEMO_STRIKE_K,
+      nMin: 8,
       isDemo: true,
       maxAgeSec: 12,
       maxGapSec: 12,

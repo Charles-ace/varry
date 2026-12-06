@@ -5,6 +5,7 @@ export const PROGRAM_ID = new web3.PublicKey("C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCH
 export const PYTH_FEED = new web3.PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
 export const PYTH_OWNER = new web3.PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
 export const STRIKE_K = 956243n;
+export const DEMO_STRIKE_K = 1471782n;
 
 let lastSendMs = 0;
 let sendQueue: Promise<any> = Promise.resolve();
@@ -237,6 +238,44 @@ export async function fetchAllRealMarkets(connection: web3.Connection): Promise<
     .sort((a, b) => b.epochStart - a.epochStart);
 }
 
+export interface SerializedPosition {
+  positionPda: string;
+  marketPda: string;
+  owner: string;
+  side: 0 | 1;
+  size: string;
+  collateral: string;
+  claimed: boolean;
+}
+
+export function decodePosition(pubkey: web3.PublicKey, data: Buffer): SerializedPosition {
+  return {
+    positionPda: pubkey.toBase58(),
+    marketPda: new web3.PublicKey(data.subarray(8, 40)).toBase58(),
+    owner: new web3.PublicKey(data.subarray(40, 72)).toBase58(),
+    side: data[72] === 1 ? 1 : 0,
+    size: data.readBigUInt64LE(73).toString(),
+    collateral: data.readBigUInt64LE(81).toString(),
+    claimed: data[89] !== 0,
+  };
+}
+
+export async function fetchPositionsByOwner(
+  connection: web3.Connection,
+  owner: web3.PublicKey
+): Promise<SerializedPosition[]> {
+  const discB58 = toBase58(accDisc("Position"));
+  const accounts = await connection.getProgramAccounts(PROGRAM_ID, {
+    commitment: "confirmed",
+    filters: [
+      { dataSize: 91 },
+      { memcmp: { offset: 0, bytes: discB58 } },
+      { memcmp: { offset: 40, bytes: owner.toBase58() } },
+    ],
+  });
+  return accounts.map((a) => decodePosition(a.pubkey, Buffer.from(a.account.data)));
+}
+
 export function buildCreateMarketIx(params: {
   vaultPda: web3.PublicKey;
   marketPda: web3.PublicKey;
@@ -365,10 +404,16 @@ export async function sendAdminInstructions(
 }
 
 export function demoSeededPriceStep(lastPrice: bigint, marketPda: string, sampleCount: number): bigint {
-  const h = crypto.createHash("sha256").update(`${marketPda}:${sampleCount}`).digest();
+  // Server-secret HMAC so clients cannot predict future ticks, deterministic per marketPda + sampleCount.
+  const secret = process.env.ADMIN_KEYPAIR || "varry-local-fallback";
+  const regimeHash = crypto.createHmac("sha256", secret).update(`regime:${marketPda}`).digest();
+  const regimeMinBps = 4 + (regimeHash.readUInt16BE(0) % 7); // 4..10 bps floor
+  const regimeSpanBps = 6 + (regimeHash.readUInt16BE(2) % 9); // 6..14 bps span
+
+  const h = crypto.createHmac("sha256", secret).update(`tick:${marketPda}:${sampleCount}`).digest();
   const u = h.readUInt16BE(0);
   const dir = (u & 1) === 0 ? 1n : -1n;
-  const magBps = 8n + BigInt(u % 19); // 8 to 26 bps per 5s tick -> ~640k to 6.7M ppm^2
+  const magBps = BigInt(regimeMinBps + (u % regimeSpanBps));
   const delta = (lastPrice * magBps * dir) / 10_000n;
   const next = lastPrice + delta;
   return next > 1_000_000n ? next : lastPrice;

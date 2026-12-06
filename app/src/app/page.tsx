@@ -68,32 +68,23 @@ export default function LandingPage() {
             </div>
 
             <h1 className="t-display">
-              Bet on how wild the price gets.
-              <br />
-              Not which way it goes.
+              Bet on how wild SOL&apos;s price gets, not which way it goes.
             </h1>
 
-            <p className="t-lead" style={{ marginTop: 26, maxWidth: 680, marginInline: "auto" }}>
-              <strong>Long Wild</strong> wins if SOL swings more than the line.{" "}
-              <strong>Short Wild</strong> wins if it stays calmer. A Solana program measures the
-              swings from the price feed itself — nobody decides who won.
+            <p className="t-lead" style={{ marginTop: 22, maxWidth: 640, marginInline: "auto" }}>
+              Practice money, 90 second games.
             </p>
 
             <div
               style={{
-                marginTop: 34,
+                marginTop: 32,
                 display: "flex",
                 justifyContent: "center",
-                gap: 14,
-                flexWrap: "wrap",
               }}
             >
               <Link href="/app" className="key-btn key-btn-lg key-btn-ink press">
                 Try 90s Fast Demo
               </Link>
-              <a href="#how" className="key-btn key-btn-lg press">
-                See how it works
-              </a>
             </div>
 
             <p className="t-hand" style={{ marginTop: 22, opacity: 0.8 }}>

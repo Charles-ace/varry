@@ -42,6 +42,11 @@ export function Navbar() {
             </a>
           </li>
           <li>
+            <Link href="/evidence" className="nav-link">
+              Evidence
+            </Link>
+          </li>
+          <li>
             <a href="#faq" className="nav-link">
               FAQ
             </a>

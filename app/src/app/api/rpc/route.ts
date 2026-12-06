@@ -11,6 +11,8 @@ const ALLOWED_METHODS = new Set([
   "getSignatureStatuses",
   "sendTransaction",
   "simulateTransaction",
+  "getTransaction",
+  "getSignaturesForAddress",
   "getSlot",
 ]);
 

@@ -1,0 +1,116 @@
+import Link from "next/link";
+import { Navbar } from "@/components/Navbar";
+
+const PROGRAM_ID = "C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi";
+
+const RUNS = [
+  {
+    name: "Phase 1C — First Real Pyth Epoch (real_epoch_1)",
+    detail: "19 Pyth samples (N=18), RV 1,536,400 vs K 956,243. Long & Short settled & claimed.",
+    links: [
+      { label: "Market", href: "https://explorer.solana.com/address/7T4myCMTaZg6kBj98nZDw3ts7DqWEcgUbuyXhP28qL3r?cluster=devnet" },
+      { label: "Settle Tx", href: "https://explorer.solana.com/tx/3acrwhFNkxXwyKqtB7j255grQfjryncSh68wPpw7M2mA2nHFfAvqxrmPfv5yVRjbso14vqpvb4xPuYfySzCpop6?cluster=devnet" },
+      { label: "Long Claim", href: "https://explorer.solana.com/tx/4Fp6BncxxiXgV3GGXpUXS2j6TQXhE56LDcnDTGfsjN5rX2HyJmd6ZxDbUjz1kH4zFSsCvqUtu3vHgp9Yox16KW5f?cluster=devnet" },
+      { label: "Short Claim", href: "https://explorer.solana.com/tx/5adMygXiwxEQKHyXxZrQeYechRz2xi1dUc9UTJ1LyCA2u4MB6yqtRBULYSGngyHshwaBf9d6EBqDb8KvdVZgdqYw?cluster=devnet" },
+    ],
+  },
+  {
+    name: "Phase 2B — Run A (Full 90s Fast Demo)",
+    detail: "13 samples (N=12), RV 2,647,534 vs K 956,243. Long Wild won (0.0122 -> 0.0293 SOL).",
+    links: [
+      { label: "Market", href: "https://explorer.solana.com/address/2D3miXv6U7i4LVdp3a6TBDcMTKTQ2R29N2AboyBUNHn7?cluster=devnet" },
+      { label: "Join Tx", href: "https://explorer.solana.com/tx/5qMJYvqbmnjFKnd2Edq9zLSoQxaebQunXvgvm7PFhXqNHtSiykXhrpXH6RiD8PBod8Ghg3wzxBJsZDhsAjLbPaTK?cluster=devnet" },
+      { label: "Settle Tx", href: "https://explorer.solana.com/tx/2CWGy3GHCauijC1ZGsmWRLDoPuJQWXL3WkbetSB6jAuVckQJ83fkA39UG9j6sCM2p749bahhQADk1hVHmFfNpMnX?cluster=devnet" },
+      { label: "Claim Tx", href: "https://explorer.solana.com/tx/63kMKfJeG6RsDGaaRJceZiesRo6cFKdZmyRu5DPx82L7DHrVjULhvRWjy9Pf4evLkqcZzLxMk9boLzzUQoy992hH?cluster=devnet" },
+    ],
+  },
+  {
+    name: "Phase 2B — Run B (10m Live Pyth Real Mode Epoch)",
+    detail: "29 Pyth samples (N=28), RV 549,113 vs K 956,243. Short Wild won.",
+    links: [
+      { label: "Market", href: "https://explorer.solana.com/address/97sXmV15Hn3mMLkNcNn9BmEEqwLaEmF4FBmZvjfV7C4K?cluster=devnet" },
+      { label: "Join Tx", href: "https://explorer.solana.com/tx/2MeSWfmrhQRtZ32Seg25RmCpJ1VfKJ8BRe4RW5gYsYE2PdvLXigcPoohCnM44H56Nmp6LNuNcCzzJq5PwXRa7eL1?cluster=devnet" },
+      { label: "Settle Tx", href: "https://explorer.solana.com/tx/5Sbkcp2yvg94F8uNZME9BC3noRUMFRCzGULMwtqKhyJiCPpgJGivyKFuLe6McygtjeQeCskhP1GFcPcdayRcKJKH?cluster=devnet" },
+    ],
+  },
+  {
+    name: "Phase 2B — Run C (Void Refund Demo, Skip Ticks)",
+    detail: "0 samples (N=0). Settled as VOID and refunded 0.01 SOL stake in full.",
+    links: [
+      { label: "Market", href: "https://explorer.solana.com/address/F1iZpSfUGb7SihZVHSZjiZyiAE7RgpHzpfQKEM5Sgbtf?cluster=devnet" },
+      { label: "Join Tx", href: "https://explorer.solana.com/tx/53YwgeZHj1mA68fF8yxXmPwKndvWKsLmv8ku1bg5io4Nynp2TMUDE9GBSsF6ZHisS3M277zTPSxphCRPkLPrS3fr?cluster=devnet" },
+      { label: "Settle Tx", href: "https://explorer.solana.com/tx/2dQKeuGQPAxUCLBda2nEpq3bfFZE3BoPdgqPhfYB3ekVYquNtdecEjvQiEeMq2ByNxYRL2zppKPyiZv1fZJmCfW5?cluster=devnet" },
+      { label: "Claim Refund", href: "https://explorer.solana.com/tx/4nhU8CnKQb6JHpeuGsm2pct36uNjqKxGthGb2ByDbG4HWhSnST7zdUrA4amAhzzd9isn7apBm6m32f67zFcybAPH?cluster=devnet" },
+    ],
+  },
+];
+
+export default function EvidencePage() {
+  return (
+    <>
+      <Navbar />
+      <main style={{ padding: "120px 24px 80px" }}>
+        <div className="shell" style={{ display: "grid", gap: 24 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <span className="pill pill-mint" style={{ marginBottom: 12 }}>
+                On-Chain Proof Ledger
+              </span>
+              <h1 className="t-h2">Varry Devnet Evidence</h1>
+            </div>
+            <Link href="/app" className="key-btn key-btn-ink press">
+              Open App Console
+            </Link>
+          </div>
+
+          <section className="paper-card" style={{ background: "var(--color-lavender)", display: "grid", gap: 10 }}>
+            <div className="t-meta">Deployed Program &amp; Authority</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
+              <span>
+                <strong>Program ID:</strong>{" "}
+                <a
+                  href={`https://explorer.solana.com/address/${PROGRAM_ID}?cluster=devnet`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ textDecoration: "underline" }}
+                >
+                  <code>{PROGRAM_ID}</code>
+                </a>
+              </span>
+              <span className="pill pill-butter">Upgrade Authority: Freeze pending</span>
+            </div>
+            <p className="t-body" style={{ fontSize: 15 }}>
+              Phase 1C Anchor suite (12/12 tests passing) upgraded the program in place on Devnet; upgrade authority
+              freeze is scheduled immediately before final hackathon submission.
+            </p>
+          </section>
+
+          <section style={{ display: "grid", gap: 16 }}>
+            {RUNS.map((run) => (
+              <article key={run.name} className="paper-card" style={{ display: "grid", gap: 12 }}>
+                <h2 className="t-card">{run.name}</h2>
+                <p className="t-body" style={{ color: "#444" }}>
+                  {run.detail}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {run.links.map((l) => (
+                    <a
+                      key={l.label}
+                      href={l.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="key-btn press"
+                      style={{ padding: "6px 12px 8px", fontSize: 14 }}
+                    >
+                      {l.label} &nearr;
+                    </a>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}

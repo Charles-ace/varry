@@ -62,6 +62,17 @@ interface TxLinkItem {
   sig: string;
 }
 
+interface MyGameItem {
+  positionPda: string;
+  marketPda: string;
+  side: 0 | 1;
+  size: string;
+  collateral: string;
+  claimed: boolean;
+  status: "upcoming" | "running" | "settled" | "void";
+  market: MarketState;
+}
+
 async function fetchJson(url: string, init?: RequestInit): Promise<any> {
   const res = await fetch(url, init);
   const text = await res.text();
@@ -368,8 +379,8 @@ export default function AppConsolePage() {
       const joinSig = await signAndSend(tx);
       setDemoTxs((prev) => [...prev, { label: `Join ${demoSide === 0 ? "Long Wild" : "Short Wild"}`, sig: joinSig }]);
       setDemoJoined(true);
-      setDemoMsg("Joined! Waiting for the 90-second price feed to start...");
-      await refreshBalance();
+      setDemoMsg("Joined! Keep this tab open and visible while ticks run.");
+      await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
       setDemoMsg(e?.message || "Could not start demo round.");
     } finally {
@@ -438,7 +449,7 @@ export default function AppConsolePage() {
       setDemoClaimed(true);
       setDemoTxs((prev) => [...prev, { label: "Claim Payout", sig }]);
       setDemoMsg("Payout claimed to your practice wallet!");
-      await refreshBalance();
+      await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
       setDemoMsg(e?.message || "Claim failed.");
     } finally {
@@ -461,13 +472,37 @@ export default function AppConsolePage() {
   const [pythPriceQuote, setPythPriceQuote] = useState<number | null>(null);
   const [marketPriceQuote, setMarketPriceQuote] = useState<number | null>(null);
   const [createBlockedReason, setCreateBlockedReason] = useState<string | null>(null);
+  const [realDismissed, setRealDismissed] = useState(false);
+  const [myGames, setMyGames] = useState<MyGameItem[]>([]);
+  const [myGamesBusy, setMyGamesBusy] = useState(false);
+  const [claimingPda, setClaimingPda] = useState<string | null>(null);
   const realCrankLock = useRef(false);
 
-  const loadRealStatus = useCallback(async () => {
+  const loadMyGames = useCallback(async () => {
+    if (!activePubkey) return;
+    setMyGamesBusy(true);
+    try {
+      const d = await fetchJson(`/api/positions?owner=${activePubkey.toBase58()}`);
+      setMyGames(d.games || []);
+    } catch {} finally {
+      setMyGamesBusy(false);
+    }
+  }, [activePubkey]);
+
+  useEffect(() => {
+    loadMyGames();
+  }, [loadMyGames]);
+
+  const loadRealStatus = useCallback(async (forceAdvance = false) => {
     try {
       const d = await fetchJson("/api/real/status");
       setRealError("");
-      setRealMarket(d.current);
+      setRealMarket((prev) => {
+        if (!forceAdvance && prev && realJoined && prev.isSettled && !realClaimed && !realDismissed) {
+          return prev;
+        }
+        return d.current;
+      });
       setPastReal(d.past || []);
       setEvidenceEpoch1(d.evidenceEpoch1 || null);
       if (typeof d.faucetLow === "boolean") setFaucetLow(d.faucetLow);
@@ -483,7 +518,7 @@ export default function AppConsolePage() {
     } catch (e: any) {
       setRealError(e?.message || "Could not load live Pyth round.");
     }
-  }, []);
+  }, [realJoined, realClaimed, realDismissed]);
 
   useEffect(() => {
     loadRealStatus();
@@ -552,7 +587,7 @@ export default function AppConsolePage() {
       setRealJoined(true);
       setRealTxs((prev) => [...prev, { label: `Join Real ${side === 0 ? "Long" : "Short"}`, sig }]);
       setRealMsg("Joined! Keep this tab open for about 12 minutes while Pyth samples land.");
-      await refreshBalance();
+      await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
       setRealMsg(e?.message || "Join failed.");
     } finally {
@@ -570,11 +605,27 @@ export default function AppConsolePage() {
       setRealClaimed(true);
       setRealTxs((prev) => [...prev, { label: "Claim Real Payout", sig }]);
       setRealMsg("Real Epoch payout claimed!");
-      await refreshBalance();
+      await Promise.all([refreshBalance(), loadMyGames()]);
     } catch (e: any) {
       setRealMsg(e?.message || "Claim failed.");
     } finally {
       setRealBusy(false);
+    }
+  };
+
+  const handleClaimFromMyGames = async (marketPda: string) => {
+    if (!activePubkey) return;
+    setClaimingPda(marketPda);
+    try {
+      const tx = await buildClaimTx(connection, activePubkey, new web3.PublicKey(marketPda));
+      const sig = await signAndSend(tx);
+      setWalletMsg(`Claimed payout! Tx: ${sig.slice(0, 8)}...`);
+      setDripTx(sig);
+      await Promise.all([refreshBalance(), loadMyGames()]);
+    } catch (e: any) {
+      setWalletMsg(e?.message || "Claim failed.");
+    } finally {
+      setClaimingPda(null);
     }
   };
 
@@ -593,7 +644,7 @@ export default function AppConsolePage() {
     : "Ready";
 
   const demoRvNum = demoMarket ? Number(demoMarket.isSettled ? demoMarket.rv : demoMarket.runningRv) : 0;
-  const demoLineNum = demoMarket ? Number(demoMarket.strikeK) : 956243;
+  const demoLineNum = demoMarket ? Number(demoMarket.strikeK) : 1471782;
   const demoWinnerText =
     demoMarket && demoMarket.isSettled
       ? demoMarket.isVoid
@@ -628,6 +679,9 @@ export default function AppConsolePage() {
             <BrandMark />
             <Link href="/" className="nav-link" style={{ fontSize: 15 }}>
               &larr; Overview
+            </Link>
+            <Link href="/evidence" className="nav-link" style={{ fontSize: 15 }}>
+              Evidence
             </Link>
             <span className="pill pill-lavender">Devnet Only</span>
           </div>
@@ -805,6 +859,13 @@ export default function AppConsolePage() {
               <span>Skip demo ticks (test void refund)</span>
             </label>
 
+            {demoMarket && !demoMarket.isSettled && (
+              <div className="notice-box" style={{ background: "var(--color-butter)", fontSize: 14, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <span><strong>Keep this tab open and visible</strong> so demo ticks arrive on time.</span>
+                <span className="tnum"><strong>Ticks: {demoMarket.sampleCount} / {demoMarket.nMin + 1} min</strong> ({demoMarket.returnsCount} returns)</span>
+              </div>
+            )}
+
             <MiniPriceChart points={demoTicks} />
 
             <div className="stat-grid">
@@ -816,7 +877,7 @@ export default function AppConsolePage() {
               </div>
               <div className="stat-tile">
                 <div className="stat-label">Line (Target)</div>
-                <div className="stat-val">956,243</div>
+                <div className="stat-val">{swingScore(demoMarket ? demoMarket.strikeK : "1471782")}</div>
               </div>
               <div className="stat-tile">
                 <div className="stat-label">Samples</div>
@@ -846,6 +907,19 @@ export default function AppConsolePage() {
                 >
                   {demoClaimed ? "Claimed" : "Claim Payout"}
                 </button>
+                {demoMarket.isSettled && demoMarket.isVoid && (
+                  <button
+                    type="button"
+                    className="key-btn key-btn-ink press"
+                    onClick={() => {
+                      setSkipDemoTicks(false);
+                      handleStartDemo();
+                    }}
+                    disabled={demoBusy}
+                  >
+                    Play again
+                  </button>
+                )}
                 <a
                   href={explorerAddress(demoMarket.marketPda)}
                   target="_blank"
@@ -908,7 +982,7 @@ export default function AppConsolePage() {
                 style={{ background: "var(--color-peach)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}
               >
                 <span>{realError}</span>
-                <button type="button" className="key-btn press" onClick={loadRealStatus}>
+                <button type="button" className="key-btn press" onClick={() => loadRealStatus(true)}>
                   Retry
                 </button>
               </div>
@@ -1007,6 +1081,20 @@ export default function AppConsolePage() {
                     >
                       {realClaimed ? "Claimed" : "Claim Real Payout"}
                     </button>
+                    {realMarket.isSettled && realJoined && (
+                      <button
+                        type="button"
+                        className="key-btn press"
+                        onClick={() => {
+                          setRealDismissed(true);
+                          setRealJoined(false);
+                          setRealClaimed(false);
+                          loadRealStatus(true);
+                        }}
+                      >
+                        Next Epoch
+                      </button>
+                    )}
                     <a
                       href={explorerAddress(realMarket.marketPda)}
                       target="_blank"
@@ -1101,6 +1189,89 @@ export default function AppConsolePage() {
             </div>
           </section>
         </div>
+
+        {/* MY GAMES */}
+        <section className="paper-card" style={{ marginTop: 24, display: "grid", gap: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+            <div>
+              <span className="pill pill-lavender" style={{ marginBottom: 8 }}>
+                Wallet Positions
+              </span>
+              <h2 className="t-card" style={{ fontSize: 24 }}>My Games</h2>
+            </div>
+            <button type="button" className="key-btn press" onClick={loadMyGames} disabled={myGamesBusy || !activePubkey}>
+              {myGamesBusy ? "Refreshing..." : "Refresh My Games"}
+            </button>
+          </div>
+
+          {myGames.length === 0 ? (
+            <p className="t-body" style={{ color: "#555", fontSize: 15 }}>
+              No positions found for this wallet yet. Start a 90-second demo or join an upcoming real epoch above.
+            </p>
+          ) : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {myGames.map((g) => (
+                <div
+                  key={g.positionPda}
+                  style={{
+                    border: "1px solid var(--color-ink)",
+                    borderRadius: 14,
+                    padding: 14,
+                    background: "#fafafa",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: "grid", gap: 4 }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <span className={`pill ${g.market.isDemo ? "pill-butter" : "pill-mint"}`}>
+                        {g.market.isDemo ? "90s Demo" : "10m Real"}
+                      </span>
+                      <span className="pill pill-sky">
+                        {g.side === 0 ? "Long Wild" : "Short Wild"} · {lamportsToSol(Number(g.size))} SOL
+                      </span>
+                      <span className={`pill ${g.status === "void" ? "pill-blush" : g.status === "settled" ? "pill-lime" : "pill-lavender"}`}>
+                        {g.status.toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="tnum" style={{ fontSize: 13, color: "#444" }}>
+                      Market{" "}
+                      <a href={explorerAddress(g.marketPda)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                        {g.marketPda.slice(0, 6)}...{g.marketPda.slice(-4)}
+                      </a>{" "}
+                      · Samples {g.market.sampleCount} ·{" "}
+                      {g.status === "settled"
+                        ? `RV ${swingScore(g.market.rv)} vs K ${swingScore(g.market.strikeK)}`
+                        : g.status === "void"
+                          ? "Full refund"
+                          : `Line ${swingScore(g.market.strikeK)}`}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {g.claimed ? (
+                      <span className="pill pill-mint">Claimed</span>
+                    ) : g.status === "settled" || g.status === "void" ? (
+                      <button
+                        type="button"
+                        className="key-btn key-btn-mint press"
+                        onClick={() => handleClaimFromMyGames(g.marketPda)}
+                        disabled={claimingPda === g.marketPda}
+                      >
+                        {claimingPda === g.marketPda ? "Claiming..." : "Claim"}
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 13, color: "#666" }}>In progress</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );
