@@ -195,7 +195,11 @@ export default function AppConsolePage() {
   const [faucetLow, setFaucetLow] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
 
-  const activePubkey = extPubkey || burner?.publicKey || null;
+  const activePubkeyStr = extPubkey ? extPubkey.toBase58() : burner ? burner.publicKey.toBase58() : "";
+  const activePubkey = useMemo(
+    () => (activePubkeyStr ? new web3.PublicKey(activePubkeyStr) : null),
+    [activePubkeyStr]
+  );
 
   const refreshBalance = useCallback(async () => {
     if (!activePubkey) return;
