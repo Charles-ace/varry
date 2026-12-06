@@ -72,6 +72,14 @@ npm run dev
 - **Instruction Verification:** `RPC_URL=https://varry.vercel.app/api/rpc node scripts/check_ix.mjs` verifies all 6 instruction builders against `app/src/idl/varry.json` and simulates them on Devnet.
 - **Headless Real Epoch Runner:** `scripts/run_real_epoch.mjs` can be reused around demo recording and judging to crank a full 10-minute Pyth Devnet epoch from the CLI.
 
+## Maintenance
+
+- `scripts/settle_stale.mjs` scans for unsettled Devnet markets past `epoch_end + max_age_sec`, skips active markets, and submits permissionless `settle` instructions (max 1 tx/s, idempotent) using a low-balance janitor keypair so `locked_worst_case` stays freed. Run daily until Dec 15:
+
+```bash
+JANITOR_KEYPAIR_PATH=~/.config/varry/janitor.json node scripts/settle_stale.mjs
+```
+
 ## Repository Structure
 
 - `SPEC.md` — Locked protocol specification (v1.1 + v1.2)

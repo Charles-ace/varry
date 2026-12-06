@@ -30,9 +30,9 @@
   - `strike_k`: `956,243`
   - Lead / Window: `90s` join lead, `600s` (`10m`) window, `12m` creation cooldown
 
-## Balances (Observed at Freeze)
-- **Admin Wallet (`B6VNgL975XuUXTmYVsGgF2C9BsbSRnTht1sQxN5WSvec`):** `10.279101644 SOL` (`10,279,101,644` lamports)
+## Balances (Observed After Phase 2L Maintenance)
+- **Admin Wallet (`B6VNgL975XuUXTmYVsGgF2C9BsbSRnTht1sQxN5WSvec`):** `7.079091644 SOL` (`7,079,091,644` lamports)
 - **Vault PDA (`Boo3VZr982bj2222jN19BvDvTtGsuc2rnLs3J4FnQDf5`):**
-  - Total balance: `1.184616045 SOL` (`1,184,616,045` lamports)
-  - `locked_worst_case`: `362,000,019` lamports (`0.362000019 SOL`)
-  - Free balance: `0.822616026 SOL` (`822,616,026` lamports)
+  - Total balance: `4.168059177 SOL` (`4,168,059,177` lamports)
+  - `locked_worst_case`: `102,000,000` lamports (`0.102000000 SOL`)
+  - Free balance: `4.066059177 SOL` (`4,066,059,177` lamports)
