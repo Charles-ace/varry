@@ -108,11 +108,20 @@ export default function EvidencePage() {
                   <code>{PROGRAM_ID}</code>
                 </a>
               </span>
-              <span className="pill pill-butter">Upgrade Authority: Freeze pending</span>
+              <span className="pill pill-mint">Upgrade authority: none (frozen)</span>
             </div>
             <p className="t-body" style={{ fontSize: 15 }}>
-              Phase 1C Anchor suite (12/12 tests passing) upgraded the program in place on Devnet; upgrade authority
-              freeze is scheduled immediately before final hackathon submission.
+              ProgramData: <code>8kkDwov9UtQrwjBfo246k9NuvyTBQQxubnvYSbXf2Bv9</code> &middot; Deployed SHA-256:{" "}
+              <code>835397dd5cdd82f9f0e84fecd101179ce3fefd3f58badbf69e39c4bde462aae3</code>. Upgrade authority was
+              permanently set to <code>none</code> (immutable) on Devnet:{" "}
+              <a
+                href="https://explorer.solana.com/tx/3SrFWdt95kfyR3KpT1iM5mhwu2Gbu99GEuDJtLYa6M5htwmVc4DpeQMtBSQJtQg9enHGczP4v1CZmtE4fqeT39yc?cluster=devnet"
+                target="_blank"
+                rel="noreferrer"
+                style={{ textDecoration: "underline", fontWeight: 500 }}
+              >
+                Freeze Tx &nearr;
+              </a>
             </p>
           </section>
 

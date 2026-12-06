@@ -2,8 +2,10 @@
 
 Varry is a Solana Devnet volatility market where you bet on **how wild SOL's price gets, not which way it goes**. **Long Wild** wins if SOL swings more than the strike line over a fixed epoch; **Short Wild** wins if it stays calmer. An on-chain Anchor program (`C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi`) measures realized variance directly from price samples, enforces bounded zero-sum payoffs (`-1×` to `+3×` collateralized upfront), and automatically voids and refunds everyone if feed coverage breaks.
 
-- **Live App:** https://varry.vercel.app (Landing `/` · Console `/app`)
+- **Live App:** https://varry.vercel.app (Landing `/` · Console `/app` · Evidence `/evidence`)
 - **Program ID (Devnet):** `C5rQCQv5qZHbhriXegmY55p2VgVXAEsBCHxXLSbLaQfi`
+- **ProgramData:** `8kkDwov9UtQrwjBfo246k9NuvyTBQQxubnvYSbXf2Bv9` · **Deployed SHA-256:** `835397dd5cdd82f9f0e84fecd101179ce3fefd3f58badbf69e39c4bde462aae3`
+- **Upgrade authority:** `none (frozen)` ([Freeze Tx](https://explorer.solana.com/tx/3SrFWdt95kfyR3KpT1iM5mhwu2Gbu99GEuDJtLYa6M5htwmVc4DpeQMtBSQJtQg9enHGczP4v1CZmtE4fqeT39yc?cluster=devnet))
 
 ---
 
