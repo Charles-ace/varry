@@ -25,16 +25,16 @@ Varry is a Solana Devnet volatility market where you bet on **how wild SOL's pri
 | Component | Status | Details |
 |---|---|---|
 | **Network** | **REAL** | Solana Devnet only (no mainnet transactions). |
-| **On-chain math & settlement** | **REAL** | Identical across both modes: integer ppm returns, realized variance `RV`, void rule `N < 12`, strike `K = 956,243`, cap `C = 4K`, payoff clamping `[-1, 3]`, collateral `S` / `3S`, vault solvency checks, permissionless sampling and settlement. |
+| **On-chain math & settlement** | **REAL** | Rules and math are identical in both modes, while per-round settings differ: integer ppm returns, realized variance `RV`, cap `C = 4K`, payoff clamping `[-1, 3]`, collateral `S` / `3S`, vault solvency checks, permissionless sampling and settlement. Real Mode voids if fewer than `12` returns (`K = 956,243`, `max_gap` adaptive `31s–45s`); Demo Mode voids if fewer than `6` returns (`K = 1,471,782`, `max_gap = 25s`). |
 | **10m Real Mode price feed** | **REAL** | Reads live Pyth sponsored SOL/USD `PriceUpdateV2` account (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`, owner `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`) on Devnet. |
-| **90s Fast Demo price feed** | **MOCKED** | Program-owned demo feed account written every ~5s by the app server so judges can finish a complete round in ~2 minutes. |
+| **90s Fast Demo price feed** | **MOCKED** | Program-owned demo feed account written about every 4.5 seconds by the app server so judges can finish a complete round in ~2 minutes. |
 | **Counterparty & SOL** | **MOCKED / PLAY** | Seeded Devnet vault backs every bet; all balances are free Devnet play SOL. |
 
 ---
 
 ## Trust Notes
 
-- **Admin sets the strike:** Strike `K = 956,243 ppm²` (from the Pyth Devnet probe mean) is configured by the admin at market creation.
+- **Admin sets the strike per round:** The admin sets `K` at market creation (`956,243 ppm²` in Real Mode from the Pyth probe mean; `1,471,782 ppm²` in Demo Mode from 500 simulated games).
 - **Void on feed stall:** If fewer than `6` returns arrive in Demo (`12` in Real Mode), if any gap exceeds `max_gap_sec` (`45s` Real / `25s` Demo), or if start/end coverage is missed, the market settles as **VOID** and refunds 100% of every player's collateral.
 - **Real feed cadence:** In Real Mode, the live Pyth feed updates roughly every ~21 seconds (`min 21s`, `median 21s`, `max 22s` in Run B; [evidence/real_epoch_gaps.md](evidence/real_epoch_gaps.md)). New Real markets adapt `max_gap_sec = clamp(round(1.6 * cadence), 25, 45)` from the most recent settled real market (`31s`–`45s` observed). Because the on-chain program only voids when a single gap exceeds `max_gap_sec`, skipping one update may not void the game when two consecutive gaps together stay under the limit. The program is locked so this is a known limitation.
 - **Real Mode tab requirement:** Real Mode needs the `/app` browser tab open for ~12 minutes so `/api/real/crank` can post live Pyth updates; if it closes and misses coverage, the game voids and everyone is refunded.
